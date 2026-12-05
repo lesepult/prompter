@@ -104,6 +104,7 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:50px;border:0;border-radius:12px;background:var(--panel);font-weight:700}
 .acts .pri{background:var(--acc)}
+.acts button:disabled{opacity:.45}
 #inf{color:var(--mute);font-size:13px;text-align:center;margin:0}
 #wr{margin:0;padding:10px 12px;border-radius:10px;background:var(--acc);font-size:14px}
 </style>
@@ -179,10 +180,10 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 </section>
 
 <section id="rv" aria-label="Aufnahme prüfen">
-  <video id="pl" controls playsinline></video>
+  <video id="pl" controls playsinline preload="auto"></video>
   <p id="wr" hidden></p>
   <p id="inf"></p>
-  <div class="row"><label for="sE">Ende kürzen</label><input id="sE" type="range" min="0" max="4" step="0.25"><output id="oE"></output></div>
+  <div class="row"><label for="sE">Ende kürzen</label><input id="sE" type="range" min="0" max="8" step="0.25"><output id="oE"></output></div>
   <div class="acts">
     <button id="aD">Verwerfen</button>
     <button id="aS">Teilen</button>
@@ -224,7 +225,7 @@ class Vox extends AudioWorkletProcessor{
     this.C=Math.pow(10,num(p.ceil,-2)/20);this.CH=this.C*1.06;
     this.la=Math.max(8,Math.round(.004*sr));this.buf=new Float32Array(this.la);this.bi=0;
     this.lt=1;this.lg=1;this.hold=0;this.lRel=k(num(p.lRel,.08));this.lSm=1-Math.exp(-4/this.la);
-    this.tmp=new Float32Array(128);this.cnt=0;this.pk=0;this.minL=1;this.minC=1;this.bad=false;
+    this.tmp=new Float32Array(128);this.cnt=0;this.pk=0;this.minL=1;this.minC=1;this.bad=false;this.spk=0;
   }
   push(pw){this.H[this.hi]=pw;this.hi=(this.hi+1)%this.M;if(this.hn<this.M)this.hn++}
   frame(pw){
@@ -232,7 +233,7 @@ class Vox extends AudioWorkletProcessor{
     if(this.warm<4){if(++this.warm===4)this.N=Math.max(-95,fl);return}
     this.N=Math.max(-95,Math.min(this.N+.1,fl));             // Grundgeräusch: steigt langsam, fällt sofort
     if(!(fl>this.N+9&&fl>-70))return;
-    this.push(pw);this.real++;
+    this.push(pw);this.real++;this.spk++;
     if(this.pre&&this.real>=20){this.hn=Math.min(this.hn,this.real);this.pre=0}
     const H=this.H,n=this.hn,M=this.M;let s=0,mx=0;
     for(let q=0;q<n;q++){const v=H[(this.hi-1-q+2*M)%M];s+=v;if(v>mx)mx=v}
@@ -292,8 +293,8 @@ class Vox extends AudioWorkletProcessor{
     this.cnt+=n;
     if(this.cnt>=sr/4){
       this.cnt=0;
-      this.port.postMessage({g:this.gdb,L:this.L,N:this.N,pk:this.pk,lim:20*Math.log10(this.minL),cmp:20*Math.log10(this.minC),ok:this.real>=40});
-      this.pk=0;this.minL=1;this.minC=1;
+      this.port.postMessage({g:this.gdb,L:this.L,N:this.N,pk:this.pk,lim:20*Math.log10(this.minL),cmp:20*Math.log10(this.minC),ok:this.real>=40,sp:this.spk});
+      this.pk=0;this.minL=1;this.minC=1;this.spk=0;
     }
   }
 }
@@ -303,7 +304,7 @@ registerProcessor("vox",Vox);
 <script>
 (()=>{
 "use strict";
-const BUILD=9;
+const BUILD=10;
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Wartet höchstens ms auf einen Vorgang: true = erledigt, false = fehlgeschlagen, null = Zeit abgelaufen.
@@ -340,13 +341,13 @@ const isRec=()=>!!rec&&rec.state==="recording";
 const inRv=()=>$("rv").classList.contains("on");
 
 // ---------- Zustand ----------
-let stream=null,track=null,caps={},rec=null,cap=null,chunks=[],mime="",recT0=0,tmI=0,autoT=0,starting=false,cdStop=null,saved=false;
+let stream=null,track=null,caps={},rec=null,cap=null,chunks=[],mime="",recT0=0,tmI=0,endT=0,lastSp=0,starting=false,cdStop=null,saved=false;
 let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="",stopT=0,trim=0;
 let OW=1080,OH=1920,DW=0,DH=0,DL=0;
 let ac=null,an=null,lvBuf=null,aOut=null,wk=null,wkUrl="",aInfo="aus",agSeen=null,lvHot=false;
 const cv=$("cv"),vid=$("cam"),cx=cv.getContext("2d"),lvB=$("lv").firstElementChild;
 const st={t0:0,camT:0,lastTick:0,cam:0,cb:0,draw:0,raf:0,drawMs:0,gap:0,j50:0,fg:0,camFps:null,inFps:null,cbFps:null,drawFps:0,rafFps:0,avgMs:0,maxGap:0,starts:0,vis:0,mutes:0,ctx:0,
-  camDesc:"aus",setDesc:"",capDesc:"",capMax:"",takt:"",aud:"",recCam:0,recDraw:0,recT:0,recGap:0,recSec:0,aPk:0,ag:null,lim:0,ev:null,last:""};
+  camDesc:"aus",setDesc:"",capDesc:"",capMax:"",takt:"",aud:"",pack:"",recCam:0,recDraw:0,recT:0,recGap:0,recSec:0,aPk:0,ag:null,lim:0,ev:null,last:""};
 // Messwerte über die ganze Sitzung (für die Diagnose)
 const ses={n:0,cam:0,camN:0,camMin:null,draw:0,raf:0,ms:0,gaps:0,gapMax:0,j50:0,fgN:0,fgMax:0};
 
@@ -473,8 +474,10 @@ function step(t){
   if(st.lastTick){const g=now-st.lastTick;if(g>st.gap)st.gap=g;if(g>50)st.j50++}
   st.lastTick=now;st.raf++;
   if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
-    if(pos>=maxPos){setRun(false);if(isRec()&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
+    if(pos>=maxPos){setRun(false);if(isRec()&&S.as&&!endT){endT=now;const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
   lastT=t;
+  // Automatisches Ende: frühestens 2 s nach dem Text und erst, wenn 2 s lang nicht mehr gesprochen wurde (spätestens nach 10 s)
+  if(endT&&isRec()&&((now-endT>=2000&&now-lastSp>=2000)||now-endT>=10000)){endT=0;stopRec(true)}
   if(!isPr())return;
   if(stream){
     const byFrame=rvfc&&!vfOff&&now-lastFrame<250;
@@ -621,7 +624,7 @@ async function buildAudio(){
       if(ac!==c)return;
       const opt={fx:!!S.hall};if(typeof S.ag==="number")opt.startDb=S.ag;
       const w=new AudioWorkletNode(c,"vox",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit",processorOptions:opt});
-      w.port.onmessage=e=>{const d=e.data;if(d&&typeof d.g==="number"){st.ag=d.g;st.lim=d.lim;if(d.ok)agSeen=d.g}};
+      w.port.onmessage=e=>{const d=e.data;if(d&&typeof d.g==="number"){st.ag=d.g;st.lim=d.lim;if(d.ok)agSeen=d.g;if(d.sp>=2)lastSp=performance.now()}};
       w.onprocessorerror=()=>logErr("Tonaufbereitung ausgefallen");
       src.connect(w);node=w;wk=w;aInfo=S.hall?"aufbereitet":"nur Lautstärke";
     }catch(e){
@@ -689,7 +692,7 @@ async function startRec(){
     const at=(aOut&&ac&&ac.state==="running")?aOut:stream.getAudioTracks()[0];
     cap=cv.captureStream();
     const out=new MediaStream([...cap.getVideoTracks(),...(at?[at]:[])]);
-    chunks=[];autoT=0;
+    chunks=[];endT=0;
     try{rec=new MediaRecorder(out,m?{mimeType:m,videoBitsPerSecond:10000000,audioBitsPerSecond:192000}:{})}catch(e){logErr(e);rec=new MediaRecorder(out)}
     mime=rec.mimeType||m||"video/webm";
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push({t:performance.now(),d:e.data})};
@@ -706,7 +709,7 @@ async function startRec(){
   finally{starting=false}
 }
 function stopRec(auto){
-  clearTimeout(autoT);autoT=0;setRun(false);clearInterval(tmI);$("tm").classList.remove("on");$("pr").classList.remove("recg");
+  endT=0;setRun(false);clearInterval(tmI);$("tm").classList.remove("on");$("pr").classList.remove("recg");
   $("rb").classList.remove("st");$("rb").setAttribute("aria-label","Start");
   // Beim Stoppen von Hand den Griff zum Knopf verwerfen (im Prüfbildschirm einstellbar)
   stopT=performance.now();trim=auto?0:1.5;st.recSec=(stopT-recT0)/1000;
@@ -720,32 +723,260 @@ function showReview(){
   let w="";if(quiet)w="Achtung: Es wurde kein Ton aufgenommen. Bitte Mikrofon prüfen.";else if(st.recT>2&&(fps!=null?fps<8:dfps!=null&&dfps<8))w="Achtung: Die Kamera hat kaum Bilder geliefert.";
   $("wr").textContent=w;$("wr").hidden=!w;
   saved=false;$("aD").textContent="Verwerfen";$("sE").value=trim;
-  buildBlob();$("rv").classList.add("on");
+  fullBlob=null;recName="";$("rv")._blob=null;
+  $("inf").textContent="Aufnahme wird vorbereitet …";$("aL").disabled=$("aS").disabled=true;
+  buildBlob(false);$("rv").classList.add("on");
   syncCam();
 }
-function buildBlob(){
-  let parts=chunks;const cut=stopT-trim*1000;
-  if(trim>0&&chunks.length>4){const k=chunks.filter((c,i)=>i===0||c.t<=cut);if(k.length>2)parts=k}
-  const blob=new Blob(parts.map(c=>c.d),{type:mime});
-  $("oE").textContent=trim.toFixed(2).replace(".",",")+" s";
-  if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(blob);
-  $("pl").src=blobUrl;
-  const ext=mime.includes("mp4")?"mp4":"webm";
-  const d=new Date(),p=n=>String(n).padStart(2,"0");
-  const name="Aufnahme_"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+"."+ext;
-  $("inf").textContent=name+" · "+(blob.size/1048576).toFixed(1)+" MB · "+ext.toUpperCase()+" · "+OW+"×"+OH+" · "+fmt(Math.max(0,st.recSec-trim))+" min";
-  $("rv").dataset.name=name;$("rv")._blob=blob;
-  $("pl").addEventListener("loadedmetadata",()=>{try{if(isFinite($("pl").duration))$("pl").currentTime=Math.max(0,$("pl").duration-3)}catch(e){}},{once:true});
+
+// ---------- Aufnahme am Ende bildgenau kürzen ----------
+// Chrome schreibt MP4 in Abschnitten (moof + mdat, je rund 100 Bilder). Gekürzt wird im letzten betroffenen Abschnitt:
+// Seine Bild- und Tonlisten (trun) enden an der gewünschten Stelle, die Daten dahinter entfallen.
+// Frühere Abschnitte bleiben Byte für Byte unverändert.
+const u32=(d,o)=>d.getUint32(o),u64=(d,o)=>d.getUint32(o)*4294967296+d.getUint32(o+4),
+  tag=(d,o)=>String.fromCharCode(d.getUint8(o),d.getUint8(o+1),d.getUint8(o+2),d.getUint8(o+3));
+function kids(d,from,to){
+  const a=[];let o=from;
+  while(o+8<=to){let z=u32(d,o),h=8;if(z===1){if(o+16>to)break;z=u64(d,o+8);h=16}else if(z===0)z=to-o;if(z<h||o+z>to)break;a.push({t:tag(d,o+4),o,s:z,h});o+=z}
+  return a;
 }
-$("sE").addEventListener("input",()=>{trim=+$("sE").value;buildBlob()});
-$("aL").addEventListener("click",()=>{saved=true;const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();
+async function mp4Top(blob){
+  const a=[],N=blob.size;let o=0;
+  while(o+8<=N&&a.length<4000){
+    const d=new DataView(await blob.slice(o,Math.min(N,o+16)).arrayBuffer());
+    let z=u32(d,0),h=8;if(z===1){if(d.byteLength<16)break;z=u64(d,8);h=16}else if(z===0)z=N-o;
+    if(z<h||o+z>N)break;
+    a.push({t:tag(d,4),o,s:z,h});o+=z;
+  }
+  return a;
+}
+function mp4Tracks(d){                       // Spuren aus dem Kopf (moov): Zeitbasis und Art
+  const tr={};
+  for(const k of kids(d,8,d.byteLength)){
+    if(k.t!=="trak")continue;let id=0,ts=0,kind="";
+    for(const c of kids(d,k.o+k.h,k.o+k.s)){
+      if(c.t==="tkhd")id=u32(d,c.o+(d.getUint8(c.o+8)===1?28:20));
+      else if(c.t==="mdia")for(const m of kids(d,c.o+c.h,c.o+c.s)){
+        if(m.t==="mdhd")ts=u32(d,m.o+(d.getUint8(m.o+8)===1?28:20));
+        else if(m.t==="hdlr")kind=tag(d,m.o+16);
+      }
+    }
+    if(id&&ts)tr[id]={ts,kind};
+  }
+  return tr;
+}
+function mp4Frag(d,tr){                      // ein Abschnitt (moof): je Spur Beginn, Listen und Datenlage
+  const out=[];
+  for(const k of kids(d,8,d.byteLength)){
+    if(k.t!=="traf")continue;
+    const f={id:0,base:0,ddur:0,dsize:0,dflags:0,isMoof:false,abs:null,runs:[]};
+    for(const c of kids(d,k.o+k.h,k.o+k.s)){
+      if(c.h!==8)return null;
+      const ver=d.getUint8(c.o+8),fl=u32(d,c.o+8)&0xffffff;let p=c.o+12;
+      if(c.t==="tfhd"){f.id=u32(d,p);p+=4;f.isMoof=!!(fl&0x20000);
+        if(fl&1){f.abs=u64(d,p);p+=8}if(fl&2)p+=4;if(fl&8){f.ddur=u32(d,p);p+=4}if(fl&0x10){f.dsize=u32(d,p);p+=4}if(fl&0x20){f.dflags=u32(d,p);p+=4}}
+      else if(c.t==="tfdt")f.base=ver===1?u64(d,p):u32(d,p);
+      else if(c.t==="trun"){const n=u32(d,p);p+=4;let doff=null,fsf=null;if(fl&1){doff=d.getInt32(p);p+=4}if(fl&4){fsf=u32(d,p);p+=4}
+        const es=((fl&0x100)?4:0)+((fl&0x200)?4:0)+((fl&0x400)?4:0)+((fl&0x800)?4:0);
+        if(p+n*es>c.o+c.s)return null;
+        f.runs.push({box:c,n,doff,fsf,fl,es,e0:p})}
+    }
+    if(!f.id||!tr[f.id])return null;
+    out.push(f);
+  }
+  return out.length?out:null;
+}
+async function mp4Trim(blob,sec){
+  const top=await mp4Top(blob),mv=top.find(x=>x.t==="moov");
+  if(!mv||mv.h!==8||mv.s>2e6)return null;
+  const tr=mp4Tracks(new DataView(await blob.slice(mv.o,mv.o+mv.s).arrayBuffer()));
+  const vid=Object.keys(tr).find(id=>tr[id].kind==="vide");if(!vid)return null;
+  const fr=[];
+  for(let i=0;i<top.length;i++)if(top[i].t==="moof"){if(top[i].h!==8||top[i].s>8e6||!top[i+1]||top[i+1].t!=="mdat")return null;fr.push({moof:top[i],mdat:top[i+1]})}
+  if(!fr.length)return null;
+  const load=async f=>{if(f.tf===undefined){f.d=new DataView(await blob.slice(f.moof.o,f.moof.o+f.moof.s).arrayBuffer());f.tf=mp4Frag(f.d,tr)}return f.tf};
+  const dur1=(f,t,r,i)=>(r.fl&0x100)?u32(f.d,r.e0+i*r.es):t.ddur,size1=(f,t,r,i)=>(r.fl&0x200)?u32(f.d,r.e0+i*r.es+((r.fl&0x100)?4:0)):t.dsize;
+  const span=(f,t)=>{let n=0;for(const r of t.runs)for(let i=0;i<r.n;i++)n+=dur1(f,t,r,i);return[t.base/tr[t.id].ts,(t.base+n)/tr[t.id].ts]};
+  const vOf=tf=>tf&&tf.find(t=>String(t.id)===vid);
+  let j=fr.length-1,tf=await load(fr[j]),v=vOf(tf);if(!v)return null;
+  const end=span(fr[j],v)[1];let cut=end-sec;
+  // den Abschnitt suchen, in dem die Schnittstelle liegt
+  while(j>0&&span(fr[j],v)[0]>=cut-1e-4){j--;tf=await load(fr[j]);v=vOf(tf);if(!v)return null}
+  const F=fr[j];cut=Math.max(cut,span(F,v)[0]+.02);           // das erste Bild des Abschnitts bleibt in jedem Fall
+  if(cut>=end-1e-4)return{blob,dur:end,total:end};
+  const m=new Uint8Array(F.d.buffer.slice(F.d.byteOffset,F.d.byteOffset+F.d.byteLength)),dv=new DataView(m.buffer);
+  const lo=F.mdat.o+F.mdat.h,hi=F.mdat.o+F.mdat.s,segs=[];let known=true,vEnd=cut;
+  for(const t of tf){
+    const ts=tr[t.id].ts,base=t.abs!=null?t.abs:(t.isMoof?F.moof.o:null);let time=t.base;
+    for(const r of t.runs){
+      let k=0,bytes=0,all=0,kt=time;
+      for(let i=0;i<r.n;i++){const du=dur1(F,t,r,i),sz=size1(F,t,r,i);if(k===i&&time/ts<cut-1e-6){k=i+1;bytes+=sz;kt=time+du}time+=du;all+=sz}
+      if(r.es&&r.n-k>0&&(r.n-k)*r.es<8){k=r.n;bytes=all;kt=time}   // ein einzelner 4-Byte-Eintrag bleibt stehen
+      if(k<r.n){
+        dv.setUint32(r.box.o+12,k);
+        if(r.es){const freed=(r.n-k)*r.es,ns=r.box.s-freed,q=r.box.o+ns;dv.setUint32(r.box.o,ns);dv.setUint32(q,freed);m[q+4]=102;m[q+5]=114;m[q+6]=101;m[q+7]=101}   // frei gewordener Platz wird ein Leerkasten („free“)
+      }
+      if(String(t.id)===vid&&k>0)vEnd=kt/ts;
+      const start=r.doff!=null&&base!=null?base+r.doff:null;
+      if(start==null||start<lo||start+all>hi)known=false;else segs.push({start,all,bytes,base,dp:r.box.o+16});
+    }
+  }
+  // Datenteil neu zusammensetzen: nur die behaltenen Bild- und Tondaten, lückenlos hintereinander
+  segs.sort((a,b)=>a.start-b.start);
+  for(let i=1;i<segs.length;i++)if(segs[i].start<segs[i-1].start+segs[i-1].all)known=false;
+  const parts=[blob.slice(0,F.moof.o),m];
+  if(known&&F.mdat.h===8&&segs.length){
+    const h=new Uint8Array(8),data=[];let pos=F.moof.o+F.moof.s+8,sum=0;
+    for(const g of segs){dv.setInt32(g.dp,pos-g.base);data.push(blob.slice(g.start,g.start+g.bytes));pos+=g.bytes;sum+=g.bytes}
+    new DataView(h.buffer).setUint32(0,8+sum);h[4]=109;h[5]=100;h[6]=97;h[7]=116;
+    parts.push(h,...data);
+  }else parts.push(blob.slice(F.mdat.o,hi));       // unbekannte Datenlage: Daten bleiben vollständig, die Listen sind trotzdem gekürzt
+  return{blob:new Blob(parts,{type:blob.type}),dur:vEnd,total:end};
+}
+
+// ---------- Aufnahme als gewöhnliche MP4-Datei ausgeben ----------
+// Chrome liefert die Aufnahme in Abschnitten ohne Gesamtverzeichnis; manche Abspielprogramme zeigen dann keine Dauer
+// oder lassen sich nicht spulen. Hier werden Bild- und Tondaten unverändert übernommen und mit einem vollständigen
+// Verzeichnis (moov mit Bildlisten) am Dateianfang neu verpackt. cutSec > 0 kürzt dabei das Ende bildgenau.
+const cat=a=>{let n=0;for(const x of a)n+=x.length;const o=new Uint8Array(n);let q=0;for(const x of a){o.set(x,q);q+=x.length}return o};
+const bx=(t,...ps)=>{const body=cat(ps),o=new Uint8Array(8+body.length);new DataView(o.buffer).setUint32(0,o.length);for(let i=0;i<4;i++)o[4+i]=t.charCodeAt(i);o.set(body,8);return o};
+const u32s=a=>{const o=new Uint8Array(a.length*4),d=new DataView(o.buffer);for(let i=0;i<a.length;i++)d.setUint32(i*4,a[i]);return o};
+async function mp4Flat(blob,cutSec){
+  const top=await mp4Top(blob),mv=top.find(x=>x.t==="moov"),ft=top[0];
+  if(!mv||!ft||ft.t!=="ftyp"||mv.h!==8||mv.s>2e6)return null;
+  const md=new DataView(await blob.slice(mv.o,mv.o+mv.s).arrayBuffer()),mb=new Uint8Array(md.buffer),cp=k=>mb.slice(k.o,k.o+k.s);
+  const T=[],extra=[];let mvhd=null;const trex={};
+  for(const k of kids(md,8,md.byteLength)){
+    if(k.t==="mvhd"){mvhd=k;continue}
+    if(k.t==="mvex"){for(const x of kids(md,k.o+8,k.o+k.s))if(x.t==="trex")trex[u32(md,x.o+12)]={ddur:u32(md,x.o+20),dsize:u32(md,x.o+24),dflags:u32(md,x.o+28)};continue}
+    if(k.t!=="trak"){extra.push(cp(k));continue}
+    const t={id:0,ts:0,kind:"",dur:[],size:[],sync:[],chunks:[],time:null,done:false,mi:[]};
+    for(const c of kids(md,k.o+8,k.o+k.s)){
+      if(c.t==="tkhd"){t.tkhd=c;t.id=u32(md,c.o+(md.getUint8(c.o+8)===1?28:20))}
+      else if(c.t==="mdia"){for(const m of kids(md,c.o+8,c.o+c.s)){
+        if(m.t==="mdhd"){t.mdhd=m;t.ts=u32(md,m.o+(md.getUint8(m.o+8)===1?28:20))}
+        else if(m.t==="hdlr"){t.hdlr=m;t.kind=tag(md,m.o+16)}
+        else if(m.t==="minf"){t.minf=m;for(const n of kids(md,m.o+8,m.o+m.s)){if(n.t==="stbl"){for(const q of kids(md,n.o+8,n.o+n.s))if(q.t==="stsd")t.stsd=q}else t.mi.push(cp(n))}}
+        else return null}}
+      else return null;                                  // unbekannter Spurinhalt (z. B. Schnittliste): nicht umpacken
+    }
+    if(!t.id||!t.ts||!t.tkhd||!t.mdhd||!t.hdlr||!t.minf||!t.stsd)return null;
+    T.push(t);
+  }
+  if(!mvhd||!T.length||!T.some(t=>t.kind==="vide"))return null;
+  const tr={};for(const t of T)tr[t.id]={ts:t.ts,kind:t.kind};
+  // alle Abschnitte lesen
+  const fr=[];
+  for(let i=0;i<top.length;i++)if(top[i].t==="moof"){
+    if(top[i].h!==8||top[i].s>8e6||!top[i+1]||top[i+1].t!=="mdat")return null;
+    const d=new DataView(await blob.slice(top[i].o,top[i].o+top[i].s).arrayBuffer()),tf=mp4Frag(d,tr);if(!tf)return null;
+    fr.push({moof:top[i],mdat:top[i+1],d,tf});
+  }
+  if(!fr.length)return null;
+  const dur1=(f,t,r,i)=>(r.fl&0x100)?u32(f.d,r.e0+i*r.es):(t.ddur||(trex[t.id]||{}).ddur||0),
+    size1=(f,t,r,i)=>(r.fl&0x200)?u32(f.d,r.e0+i*r.es+((r.fl&0x100)?4:0)):(t.dsize||(trex[t.id]||{}).dsize||0),
+    flag1=(f,t,r,i)=>i===0&&r.fsf!=null?r.fsf:(r.fl&0x400)?u32(f.d,r.e0+i*r.es+((r.fl&0x100)?4:0)+((r.fl&0x200)?4:0)):(t.dflags||(trex[t.id]||{}).dflags||0);
+  // Ende der Bildspur bestimmen, daraus die Schnittstelle
+  const V=T.find(t=>t.kind==="vide");let vEnd=0;
+  for(const f of fr)for(const t of f.tf)if(t.id===V.id){let n=t.base;for(const r of t.runs)for(let i=0;i<r.n;i++)n+=dur1(f,t,r,i);if(n>vEnd)vEnd=n}
+  const total=vEnd/V.ts,cut=cutSec>0?Math.max(total-cutSec,.02):Infinity;
+  for(const f of fr)for(const tf of f.tf){
+    const t=T.find(x=>x.id===tf.id);if(!t)return null;
+    if(t.time==null){if(tf.base!==0)return null;t.time=0}                 // Spuren müssen gemeinsam bei null beginnen
+    else if(tf.base>t.time&&!t.done){if(t.dur.length)t.dur[t.dur.length-1]+=tf.base-t.time;t.time=tf.base}   // Lücke: vorheriges Bild steht länger
+    const base=tf.abs!=null?tf.abs:(tf.isMoof?f.moof.o:null);let pos=null;
+    for(const r of tf.runs){
+      const start=r.doff!=null&&base!=null?base+r.doff:pos;if(start==null)return null;
+      let cnt=0,bytes=0,all=0;
+      for(let i=0;i<r.n;i++){
+        const du=dur1(f,tf,r,i),sz=size1(f,tf,r,i);all+=sz;
+        if(t.done)continue;
+        if(t.time/t.ts>=cut-1e-6&&t.dur.length){t.done=true;continue}
+        t.dur.push(du);t.size.push(sz);if(!((flag1(f,tf,r,i)>>>16)&1))t.sync.push(t.dur.length);
+        t.time+=du;cnt++;bytes+=sz;
+      }
+      if(start<f.mdat.o+f.mdat.h||start+all>f.mdat.o+f.mdat.s)return null;   // Daten müssen im zugehörigen Datenteil liegen
+      if(cnt)t.chunks.push({start,cnt,bytes,off:0});
+      pos=start+all;
+    }
+  }
+  for(const t of T){if(!t.dur.length||!t.chunks.length)return null;t.total=t.dur.reduce((x,y)=>x+y,0)}
+  if(V.sync[0]!==1)return null;                                              // das erste Bild muss ein Schlüsselbild sein
+  // Datenteil: alle behaltenen Stücke in der ursprünglichen Reihenfolge
+  const all=[];for(const t of T)for(const c of t.chunks)all.push(c);all.sort((x,y)=>x.start-y.start);
+  let sum=0;for(const c of all)sum+=c.bytes;
+  if(sum+8>=4294967295)return null;
+  const mts=u32(md,mvhd.o+(md.getUint8(mvhd.o+8)===1?28:20)),full=(t,...ps)=>bx(t,new Uint8Array(4),...ps);
+  const setDur=(b,v1o,v0o,val)=>{const d=new DataView(b.buffer);if(b[8]===1){d.setUint32(v1o,Math.floor(val/4294967296));d.setUint32(v1o+4,val>>>0)}else d.setUint32(v0o,Math.min(val,4294967295)>>>0);return b};
+  const build=first=>{
+    let o=first;for(const c of all){c.off=o;o+=c.bytes}
+    let movieDur=0;const traks=[];
+    for(const t of T){
+      const tts=[];for(const du of t.dur){const l=tts.length;if(l&&tts[l-1]===du)tts[l-2]++;else tts.push(1,du)}
+      const tsc=[];t.chunks.forEach((c,i)=>{if(!i||t.chunks[i-1].cnt!==c.cnt)tsc.push(i+1,c.cnt,1)});
+      const stbl=[cp(t.stsd),full("stts",u32s([tts.length/2]),u32s(tts)),full("stsc",u32s([tsc.length/3]),u32s(tsc)),
+        full("stsz",u32s([0,t.size.length]),u32s(t.size)),full("stco",u32s([t.chunks.length]),u32s(t.chunks.map(c=>c.off)))];
+      if(t.sync.length&&t.sync.length<t.dur.length)stbl.push(full("stss",u32s([t.sync.length]),u32s(t.sync)));
+      const td=Math.round(t.total/t.ts*mts);if(td>movieDur)movieDur=td;
+      traks.push(bx("trak",setDur(cp(t.tkhd),36,28,td),bx("mdia",setDur(cp(t.mdhd),32,24,t.total),cp(t.hdlr),bx("minf",...t.mi,bx("stbl",...stbl)))));
+    }
+    return bx("moov",setDur(cp(mvhd),32,24,movieDur),...traks,...extra);
+  };
+  const moov=build(ft.s+build(0).length+8),h=new Uint8Array(8);
+  new DataView(h.buffer).setUint32(0,8+sum);h[4]=109;h[5]=100;h[6]=97;h[7]=116;
+  return{blob:new Blob([blob.slice(0,ft.s),moov,h,...all.map(c=>blob.slice(c.start,c.start+c.bytes))],{type:blob.type}),dur:V.total/V.ts,total};
+}
+
+let fullBlob=null,recName="",buildN=0;
+const trimTxt=()=>trim.toFixed(2).replace(".",",")+" s";
+async function buildBlob(showEnd){
+  const my=++buildN,pl=$("pl"),ext=mime.includes("mp4")?"mp4":"webm";
+  if(!fullBlob)fullBlob=new Blob(chunks.map(c=>c.d),{type:mime});
+  let blob=fullBlob,dur=st.recSec,txt=trimTxt();
+  try{
+    if(ext==="mp4"){
+      // als gewöhnliche MP4-Datei mit vollständigem Verzeichnis ausgeben (Dauer und Spulen funktionieren dann überall); dabei das Ende kürzen
+      let flat=null;try{flat=await mp4Flat(fullBlob,trim)}catch(e){logErr(e)}
+      if(my!==buildN)return;
+      if(flat&&!(flat.dur>0&&flat.blob.size<=fullBlob.size+2e6))flat=null;
+      st.pack=flat?"gewöhnliche MP4-Datei":"in Abschnitten (Umpacken nicht möglich)";
+      if(flat){blob=flat.blob;dur=flat.dur}
+      else if(trim>0){
+        let r=null;try{r=await mp4Trim(fullBlob,trim)}catch(e){logErr(e)}
+        if(my!==buildN)return;
+        if(r&&r.dur>0&&r.blob.size<=fullBlob.size){blob=r.blob;dur=r.dur}else txt="nicht möglich";
+      }
+    }else{
+      st.pack="WebM";
+      if(trim>0){
+        // WebM: Die Datenpakete kommen im Viertelsekundentakt; danach lässt sich das Ende ungefähr kürzen
+        const cut=stopT-trim*1000,k=chunks.filter((c,i)=>i===0||c.t<=cut);
+        if(chunks.length>4&&k.length>2){blob=new Blob(k.map(c=>c.d),{type:mime});dur=Math.max(0,st.recSec-trim)}else txt="nicht möglich";
+      }
+    }
+  }catch(e){logErr(e);blob=fullBlob;dur=st.recSec;if(trim>0)txt="nicht möglich"}
+  if(my!==buildN)return;
+  $("oE").textContent=txt;
+  if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(blob);
+  if(!recName){const d=new Date(),p=n=>String(n).padStart(2,"0");recName="Aufnahme_"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+"."+ext}
+  $("inf").textContent=recName+" · "+(blob.size/1048576).toFixed(1)+" MB · "+ext.toUpperCase()+" · "+OW+"×"+OH+" · "+fmt(dur)+" min";
+  $("rv").dataset.name=recName;$("rv")._blob=blob;$("rv").dataset.dur=String(Math.round(dur*100)/100);
+  $("aL").disabled=$("aS").disabled=false;
+  // Die Vorschau beginnt am Anfang der Aufnahme. Nur nach dem Verstellen von „Ende kürzen“ spielt sie die letzten drei Sekunden vor.
+  if(showEnd){const at=Math.max(0,dur-3);pl.addEventListener("loadedmetadata",()=>{if(my!==buildN)return;try{pl.currentTime=at}catch(e){}const q=pl.play();if(q&&q.catch)q.catch(()=>{})},{once:true})}
+  pl.src=blobUrl;
+}
+$("sE").addEventListener("input",()=>{trim=+$("sE").value;$("oE").textContent=trimTxt()});
+$("sE").addEventListener("change",()=>{trim=+$("sE").value;saved=false;$("aD").textContent="Verwerfen";buildBlob(true)});
+$("aL").addEventListener("click",()=>{if(!$("rv")._blob)return;saved=true;const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();
   $("aD").textContent="Neue Aufnahme";$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
 $("aS").addEventListener("click",async()=>{
   const b=$("rv")._blob;if(!b)return;
-  const f=new File([b],$("rv").dataset.name,{type:b.type});
+  const f=new File([b],$("rv").dataset.name,{type:(b.type||"video/mp4").split(";")[0]});
   try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else $("inf").textContent="Teilen wird hier nicht unterstützt – bitte Speichern nutzen."}catch(e){}
 });
 $("aD").addEventListener("click",()=>{
+  buildN++;fullBlob=null;$("rv")._blob=null;
   $("rv").classList.remove("on");try{$("pl").pause()}catch(e){}$("pl").removeAttribute("src");try{$("pl").load()}catch(e){}
   pos=0;paint();setRun(false);reWake();syncCam();
 });
@@ -862,7 +1093,7 @@ function diagText(){
   L.push("Ton: "+(stream?audDesc():(st.aud||"aus"))+(typeof S.ag==="number"?" · gemerkt "+sgn(S.ag)+" dB":""));
   L.push("Aufnahmeformat: "+(pickMime()||"–"));
   L.push("Zähler: Kamerastarts "+st.starts+" · Sichtwechsel "+st.vis+" · Kamerapausen "+st.mutes+" · Bildmeldung "+(rvfc?"ja":"nein"));
-  if(st.last)L.push("Letzte Aufnahme: "+st.last);
+  if(st.last)L.push("Letzte Aufnahme: "+st.last+(st.pack?" · Datei: "+st.pack:""));
   L.push("Fehler: "+(errs.length?errs.join(" | "):"keine"));
   return L.join("\n");
 }
@@ -877,7 +1108,7 @@ $("dg").addEventListener("click",async()=>{
   dgHold=performance.now()+3000;$("dg").textContent=ok?"Diagnose kopiert – bitte im Chat einfügen":"Kopieren nicht möglich – bitte ein Bildschirmfoto senden";
   setTimeout(showDiag,3100);
 });
-window.prompterDiagnose=diagText;
+window.prompterDiagnose=diagText;window.prompterTrim=mp4Trim;window.prompterFlat=mp4Flat;
 window.prompterStatus=()=>JSON.parse(JSON.stringify({build:BUILD,S,st,ses,vfOff,cam:!!stream,rec:isRec(),adj:$("fr").classList.contains("on"),dodge,errs,pos,maxPos,run}));
 
 // ---------- Selbstaktualisierung ----------
