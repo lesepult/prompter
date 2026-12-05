@@ -302,8 +302,8 @@ async function buildAudio(){
     let node=src;node.connect(hp);hp.connect(mud);mud.connect(pr);node=pr;
     try{await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([EXP],{type:"application/javascript"})));const ex=new AudioWorkletNode(ac,"exp");node.connect(ex);node=ex}catch(e){}
     const co=ac.createDynamicsCompressor();co.threshold.value=-24;co.knee.value=8;co.ratio.value=3;co.attack.value=.005;co.release.value=.2;
-    const mk=ac.createGain();mk.gain.value=1.6;
-    const lim=ac.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.1;
+    const mk=ac.createGain();mk.gain.value=2.8;
+    const lim=ac.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.1;
     node.connect(co);co.connect(mk);mk.connect(lim);lim.connect(an);
     const dst=ac.createMediaStreamDestination();lim.connect(dst);aOut=dst.stream.getAudioTracks()[0]||null;
   }catch(e){an=null;aOut=null}
