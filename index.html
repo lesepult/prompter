@@ -36,7 +36,7 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 .btn{display:block;width:100%;max-width:640px;margin:0 auto;min-height:54px;border:0;border-radius:14px;background:var(--acc);font-weight:700;font-size:18px}
 
 /* Prompter */
-#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden;touch-action:none}
+#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden}
 #pr.on{display:block}
 #cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #cv{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 0;background:#000}
@@ -45,7 +45,7 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 #gd.on{display:block}
 #gd i{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.55)}
 #gd span{position:absolute;right:6px;font-size:12px;color:rgba(255,255,255,.8);transform:translateY(-120%)}
-#ov{position:absolute;left:0;right:0;top:0;overflow:hidden;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.62) 80%,rgba(0,0,0,0));-webkit-mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent);mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent)}
+#ov{position:absolute;left:0;right:0;top:0;overflow:hidden;touch-action:none;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.62) 80%,rgba(0,0,0,0));-webkit-mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent);mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent)}
 #tx{position:absolute;left:0;right:0;top:0;margin:0 auto;font-weight:700;line-height:1.32;will-change:transform;text-shadow:0 1px 3px #000}
 #tx p{margin:0 0 .7em}
 #tx .pz{color:#f2b9c2;font-weight:400}
@@ -69,6 +69,9 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 #er{position:absolute;left:16px;right:16px;bottom:130px;padding:12px;border-radius:12px;background:rgba(163,39,58,.92);display:none;font-size:15px}
 #fr{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 96px);padding:12px;border-radius:14px;background:rgba(20,16,15,.92);display:none;gap:8px}
 #fr.on{display:grid}
+.fx{display:grid;grid-template-columns:4.5em 56px minmax(0,1fr) 56px;align-items:center;gap:8px}
+.fx .ic{width:56px;height:48px;font-size:20px}
+.fx output{text-align:center;font-variant-numeric:tabular-nums}
 
 /* Review */
 #rv{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:12px}
@@ -129,9 +132,9 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
   <div id="tm">0:00</div>
   <div id="er"></div>
   <div id="fr" aria-label="Bildausschnitt">
-    <div class="row"><label for="sZ">Größe</label><input id="sZ" type="range" min="100" max="200" step="5"><output id="oZ"></output></div>
-    <div class="row"><label for="sY">Kopf höher</label><input id="sY" type="range" min="-30" max="30" step="1"><output id="oY"></output></div>
-    <div class="row"><label for="sX">Seite</label><input id="sX" type="range" min="-30" max="30" step="1"><output id="oX"></output></div>
+    <div class="fx"><span>Größe</span><button class="ic" data-k="z" data-d="-10" aria-label="Kleiner">−</button><output id="oZ"></output><button class="ic" data-k="z" data-d="10" aria-label="Größer">+</button></div>
+    <div class="fx"><span>Kopf</span><button class="ic" data-k="y" data-d="3" aria-label="Kopf höher">▲</button><output id="oY"></output><button class="ic" data-k="y" data-d="-3" aria-label="Kopf tiefer">▼</button></div>
+    <div class="fx"><span>Seite</span><button class="ic" data-k="x" data-d="-3" aria-label="Kopf nach links">◀</button><output id="oX"></output><button class="ic" data-k="x" data-d="3" aria-label="Kopf nach rechts">▶</button></div>
   </div>
   <div id="bar">
     <button class="ic" id="bx" aria-label="Zurück zum Text">✕</button>
@@ -176,7 +179,7 @@ const isPr=()=>$("pr").classList.contains("on");
 
 // Einstellungen verbinden
 $("t").value=text;
-const sl=[["sWpm","wpm","oWpm",v=>v],["sFs","fs","oFs",v=>v+" px"],["sW","w","oW",v=>v+" %"],["sH","h","oH",v=>v+" %"],["sT","top","oT",v=>v+" %"],["sCd","cd","oCd",v=>v+" s"],["sZ","z","oZ",v=>v+" %"],["sY","y","oY",v=>(v>0?"+":"")+v],["sX","x","oX",v=>(v>0?"+":"")+v],["sWarm","warm","oWarm",v=>(v>0?"+":"")+v]];
+const sl=[["sWpm","wpm","oWpm",v=>v],["sFs","fs","oFs",v=>v+" px"],["sW","w","oW",v=>v+" %"],["sH","h","oH",v=>v+" %"],["sT","top","oT",v=>v+" %"],["sCd","cd","oCd",v=>v+" s"],["sWarm","warm","oWarm",v=>(v>0?"+":"")+v]];
 for(const [id,k,o,f] of sl){const el=$(id);el.value=S[k];$(o).textContent=f(S[k]);el.addEventListener("input",()=>{S[k]=+el.value;$(o).textContent=f(S[k]);stats();save();if(isPr())layout()})}
 for(const [id,k] of [["cRec","rec"],["cMir","mir"],["cTm","tm"],["cAs","as"],["cGd","gd"],["cWb","wb"],["cSh","sh"]]){const el=$(id);el.checked=!!S[k];el.addEventListener("change",()=>{S[k]=el.checked;save();if(isPr())layout()})}
 $("cNs").checked=!!S.ns;$("cNs").addEventListener("change",()=>{S.ns=$("cNs").checked;save();stopCam()});
@@ -231,7 +234,9 @@ function measureWB(){
   gain=gain.map((v,i)=>v*.75+t[i]*.25);
 }
 let lastFrame=0;
-function watchFrames(){if(!vid.requestVideoFrameCallback)return;const f=()=>{lastFrame=performance.now();if(stream)vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
+// Gezeichnet wird genau einmal pro Kamerabild (spart Rechenzeit, verhindert Ruckeln)
+const rvfc=!!(HTMLVideoElement.prototype.requestVideoFrameCallback);
+function watchFrames(){if(!rvfc)return;const f=()=>{lastFrame=performance.now();if(isPr())draw();if(stream)vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
 vid.addEventListener("pause",()=>{if(stream)vid.play().catch(()=>{})});
 
 function render(){
@@ -277,9 +282,9 @@ function draw(){
   const A=OW/OH,z=S.z/100;
   let sw=vw,sh=vw/A;if(sh>vh){sh=vh;sw=vh*A}
   sw/=z;sh/=z;
-  let sx=(vw-sw)/2-(S.x/100)*vw*0.5,sy=(vh-sh)/2+(S.y/100)*vh*0.5;
+  let sx=(vw-sw)/2+(S.mir?1:-1)*(S.x/100)*vw*0.5,sy=(vh-sh)/2+(S.y/100)*vh*0.5;
   sx=Math.max(0,Math.min(vw-sw,sx));sy=Math.max(0,Math.min(vh-sh,sy));
-  const now=performance.now();if(now-wbT>400){wbT=now;measureWB()}
+  const now=performance.now();if(now-wbT>1000&&!(rec&&rec.state==="recording")){wbT=now;measureWB()}
   if(gl){
     gl.viewport(0,0,OW,OH);gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,vid);
@@ -297,7 +302,7 @@ function level(){
 function tick(t){
   if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
     if(pos>=maxPos){setRun(false);if(rec&&rec.state==="recording"&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
-  lastT=t;if(isPr()){draw();level()}
+  lastT=t;if(isPr()){if(!rvfc)draw();level()}
   raf=requestAnimationFrame(tick);
 }
 function setRun(v){run=v;lastT=0;$("pa").textContent="Pausiert – tippen zum Weiterlaufen";$("pa").style.display=(!v&&pos>0&&pos<maxPos)?"block":"none"}
@@ -309,7 +314,7 @@ async function startCam(){
   const audio={echoCancellation:false,autoGainControl:false,noiseSuppression:!!S.ns,channelCount:1,sampleRate:48000};
   if(S.mic)audio.deviceId={exact:S.mic};
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:2560},height:{ideal:1440},frameRate:{ideal:30}},audio});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio});
   }catch(e){
     try{delete audio.deviceId;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio})}
     catch(e2){showErr("Kein Zugriff auf Kamera oder Mikrofon ("+(e2.name||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return false}
@@ -432,6 +437,10 @@ $("aD").addEventListener("click",()=>{$("rv").classList.remove("on");$("pl").rem
 $("open").addEventListener("click",openPr);
 $("bx").addEventListener("click",closePr);
 $("bf").addEventListener("click",()=>$("fr").classList.toggle("on"));
+const LIM={z:[100,220],y:[-30,30],x:[-30,30]};
+function showFr(){$("oZ").textContent=S.z+" %";$("oY").textContent=(S.y>0?"+":"")+S.y;$("oX").textContent=(S.x>0?"+":"")+S.x}
+for(const bt of document.querySelectorAll("#fr button")){bt.addEventListener("click",()=>{const k=bt.dataset.k,d=+bt.dataset.d;S[k]=Math.max(LIM[k][0],Math.min(LIM[k][1],S[k]+d));showFr();save()})}
+showFr();
 $("rb").addEventListener("click",()=>{
   if(rec&&rec.state==="recording")stopRec(false);
   else if(!S.rec&&run)setRun(false);
