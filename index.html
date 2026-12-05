@@ -108,6 +108,7 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
     <label class="tg"><input type="checkbox" id="cMir"> Vorschau spiegeln (das Video selbst bleibt richtig herum)</label>
     <label class="tg"><input type="checkbox" id="cGd"> Hilfslinie für die Augenhöhe</label>
     <div class="r2"><label for="sMic">Mikrofon</label><select id="sMic"><option value="">Standard</option></select></div>
+    <label class="tg"><input type="checkbox" id="cHall"> Raumhall dämpfen (empfohlen)</label>
     <label class="tg"><input type="checkbox" id="cNs"> Störgeräusche dämpfen (nur bei lauter Umgebung)</label>
   </section>
   <p class="hint" style="margin-top:8px">Bildausschnitt und Größe stellst du im Prompter über ▣ ein – so, wie du dich siehst, wird aufgenommen.</p>
@@ -143,6 +144,7 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 <section id="rv" aria-label="Aufnahme prüfen">
   <video id="pl" controls playsinline></video>
   <p id="inf"></p>
+  <div class="row"><label for="sE">Ende kürzen</label><input id="sE" type="range" min="0" max="4" step="0.25"><output id="oE"></output></div>
   <div class="acts">
     <button id="aD">Verwerfen</button>
     <button id="aS">Teilen</button>
@@ -154,9 +156,9 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 {
 const $=id=>document.getElementById(id);
 const SAMPLE="Guten Tag,\n\nich möchte Ihnen heute in zwei Minuten erklären, warum uns das Thema dieser Veranstaltung alle angeht. // \n\nDies ist ein Beispieltext. Ersetzen Sie ihn durch Ihre eigene Botschaft. Sprechen Sie ruhig, machen Sie Pausen, und schauen Sie direkt in die Kamera.\n\nVielen Dank.";
-const D={wpm:130,fs:34,w:80,h:40,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,z:120,y:8,x:0};
+const D={v:3,wpm:130,fs:34,w:80,h:40,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,hall:true,z:150,y:14,x:0};
 let S=Object.assign({},D);
-try{Object.assign(S,JSON.parse(localStorage.getItem("pr.s")||"{}"))}catch(e){}
+try{const st=JSON.parse(localStorage.getItem("pr.s")||"{}");Object.assign(S,st);if((st.v||1)<3){S.z=D.z;S.y=D.y;S.as=true;S.hall=true;S.v=3}}catch(e){}
 let text=SAMPLE;try{const v=localStorage.getItem("pr.t");if(v!==null)text=v}catch(e){}
 // Text per Link: …/prompter/#t=<URL-kodierter Text> (der Teil nach # wird nie an einen Server gesendet)
 if(location.hash.startsWith("#t=")){
@@ -175,6 +177,7 @@ const sl=[["sWpm","wpm","oWpm",v=>v],["sFs","fs","oFs",v=>v+" px"],["sW","w","oW
 for(const [id,k,o,f] of sl){const el=$(id);el.value=S[k];$(o).textContent=f(S[k]);el.addEventListener("input",()=>{S[k]=+el.value;$(o).textContent=f(S[k]);stats();save();if(isPr())layout()})}
 for(const [id,k] of [["cRec","rec"],["cMir","mir"],["cTm","tm"],["cAs","as"],["cGd","gd"]]){const el=$(id);el.checked=!!S[k];el.addEventListener("change",()=>{S[k]=el.checked;save();if(isPr())layout()})}
 $("cNs").checked=!!S.ns;$("cNs").addEventListener("change",()=>{S.ns=$("cNs").checked;save();stopCam()});
+$("cHall").checked=!!S.hall;$("cHall").addEventListener("change",()=>{S.hall=$("cHall").checked;save();stopCam()});
 $("sFmt").value=S.fmt;$("sFmt").addEventListener("change",()=>{S.fmt=$("sFmt").value;save()});
 $("sMic").addEventListener("change",()=>{S.mic=$("sMic").value;save();stopCam()});
 $("t").addEventListener("input",()=>{stats();save()});
@@ -194,7 +197,7 @@ if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)listMics();
 // Zustand
 let stream=null,mic=null,rec=null,chunks=[],mime="",recT0=0,tmI=0,autoT=0;
 let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="";
-let OW=1080,OH=1920,ac=null,an=null,lvBuf=null;
+let OW=1080,OH=1920,ac=null,an=null,lvBuf=null,aOut=null;
 const cv=$("cv"),cx=cv.getContext("2d"),vid=$("cam");
 
 function render(){
@@ -218,7 +221,7 @@ function layout(){
   const sc=Math.min(W/OW,H/OH),dw=OW*sc,dh=OH*sc,dl=(W-dw)/2;
   const gd=$("gd");gd.classList.toggle("on",!!S.gd);
   Object.assign(gd.style,{left:dl+"px",top:"0px",width:dw+"px",height:dh+"px"});
-  $("g1").style.top=$("g1t").style.top=(dh*0.36)+"px";
+  $("g1").style.top=$("g1t").style.top=(dh*0.40)+"px";
   ov.style.top=Math.round(H*S.top/100)+"px";ov.style.height=Math.round(H*S.h/100)+"px";
   tx.style.fontSize=S.fs+"px";tx.style.width=S.w+"%";
   readY=Math.round(S.fs*1.6);
@@ -249,11 +252,11 @@ function level(){
 }
 function tick(t){
   if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
-    if(pos>=maxPos){setRun(false);if(rec&&rec.state==="recording"&&S.as&&!autoT)autoT=setTimeout(()=>stopRec(true),1800)}}
+    if(pos>=maxPos){setRun(false);if(rec&&rec.state==="recording"&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
   lastT=t;if(isPr()){draw();level()}
   raf=requestAnimationFrame(tick);
 }
-function setRun(v){run=v;lastT=0;$("pa").style.display=(!v&&pos>0&&pos<maxPos)?"block":"none"}
+function setRun(v){run=v;lastT=0;$("pa").textContent="Pausiert – tippen zum Weiterlaufen";$("pa").style.display=(!v&&pos>0&&pos<maxPos)?"block":"none"}
 
 async function startCam(){
   $("er").style.display="none";
@@ -262,15 +265,42 @@ async function startCam(){
   const audio={echoCancellation:false,autoGainControl:false,noiseSuppression:!!S.ns,channelCount:1,sampleRate:48000};
   if(S.mic)audio.deviceId={exact:S.mic};
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:2560},height:{ideal:1440},frameRate:{ideal:30}},audio});
   }catch(e){
     try{delete audio.deviceId;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio})}
     catch(e2){showErr("Kein Zugriff auf Kamera oder Mikrofon ("+(e2.name||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return false}
   }
   vid.srcObject=stream;try{await vid.play()}catch(e){}
-  try{ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=1024;lvBuf=new Float32Array(an.fftSize);ac.createMediaStreamSource(stream).connect(an)}catch(e){an=null}
+  await buildAudio();
   listMics();
   return true;
+}
+const EXP=`class E extends AudioWorkletProcessor{constructor(){super();this.e=0;this.g=1}
+process(i,o){const a=i[0]&&i[0][0];if(!a)return true;const sr=sampleRate,
+at=Math.exp(-1/(.002*sr)),rl=Math.exp(-1/(.06*sr)),go=Math.exp(-1/(.003*sr)),gc=Math.exp(-1/(.18*sr)),th=Math.pow(10,-42/20);
+for(let n=0;n<a.length;n++){const x=Math.abs(a[n]);this.e=x>this.e?at*this.e+(1-at)*x:rl*this.e+(1-rl)*x;
+let t=1;if(this.e<th){t=Math.max(.3,Math.pow(this.e/th+1e-9,1.2))}
+this.g=t>this.g?go*this.g+(1-go)*t:gc*this.g+(1-gc)*t;
+for(const ch of o[0])ch[n]=a[n]*this.g}return true}}registerProcessor("exp",E)`;
+// Ton: Rumpeln weg (Hochpass), Hallfahnen zwischen Wörtern absenken (Expander), Sprache etwas klarer, Pegel ausgleichen
+async function buildAudio(){
+  aOut=null;an=null;
+  try{
+    ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});try{await ac.resume()}catch(e){}
+    const src=ac.createMediaStreamSource(stream);
+    an=ac.createAnalyser();an.fftSize=1024;lvBuf=new Float32Array(an.fftSize);
+    if(!S.hall){src.connect(an);return}
+    const hp=ac.createBiquadFilter();hp.type="highpass";hp.frequency.value=90;hp.Q.value=.7;
+    const mud=ac.createBiquadFilter();mud.type="peaking";mud.frequency.value=300;mud.Q.value=1;mud.gain.value=-2.5;
+    const pr=ac.createBiquadFilter();pr.type="peaking";pr.frequency.value=3200;pr.Q.value=.9;pr.gain.value=2;
+    let node=src;node.connect(hp);hp.connect(mud);mud.connect(pr);node=pr;
+    try{await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([EXP],{type:"application/javascript"})));const ex=new AudioWorkletNode(ac,"exp");node.connect(ex);node=ex}catch(e){}
+    const co=ac.createDynamicsCompressor();co.threshold.value=-24;co.knee.value=8;co.ratio.value=3;co.attack.value=.005;co.release.value=.2;
+    const mk=ac.createGain();mk.gain.value=1.6;
+    const lim=ac.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.1;
+    node.connect(co);co.connect(mk);mk.connect(lim);lim.connect(an);
+    const dst=ac.createMediaStreamDestination();lim.connect(dst);aOut=dst.stream.getAudioTracks()[0]||null;
+  }catch(e){an=null;aOut=null}
 }
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}try{ac&&ac.close()}catch(e){}ac=null;an=null}
 function showErr(m){const e=$("er");e.textContent=m;e.style.display="block"}
@@ -305,7 +335,7 @@ async function startRec(){
     const m=pickMime();if(m===null){showErr("Aufnahme wird von diesem Browser nicht unterstützt.");return}
     pos=0;paint();
     await countdown();
-    const out=new MediaStream([...cv.captureStream(30).getVideoTracks(),...stream.getAudioTracks()]);
+    const out=new MediaStream([...cv.captureStream(30).getVideoTracks(),...(aOut?[aOut]:stream.getAudioTracks())]);
     chunks=[];autoT=0;
     try{rec=new MediaRecorder(out,m?{mimeType:m,videoBitsPerSecond:10000000,audioBitsPerSecond:192000}:{})}catch(e){rec=new MediaRecorder(out)}
     mime=rec.mimeType||m||"video/webm";
@@ -317,18 +347,22 @@ async function startRec(){
   }else{pos=0;paint();await countdown()}
   setRun(true);
 }
-let cutAt=0;
+let stopT=0,trim=0;
 function stopRec(auto){
   clearTimeout(autoT);autoT=0;setRun(false);clearInterval(tmI);$("tm").classList.remove("on");
   $("rb").classList.remove("st");$("rb").setAttribute("aria-label","Start");
-  // Beim Stoppen von Hand die letzte knappe Sekunde (Griff zum Knopf) verwerfen
-  cutAt=auto?0:performance.now()-800;
+  // Beim Stoppen von Hand den Griff zum Knopf verwerfen (im Prüfbildschirm einstellbar)
+  stopT=performance.now();trim=auto?0:1.5;
   if(rec&&rec.state!=="inactive")rec.stop();
 }
 function showReview(){
-  let parts=chunks;
-  if(cutAt&&chunks.length>4){const k=chunks.filter((c,i)=>i===0||c.t<=cutAt);if(k.length>2)parts=k}
-  const blob=new Blob(parts.map(c=>c.d),{type:mime});rec=null;
+  rec=null;$("sE").value=trim;buildBlob();$("rv").classList.add("on");
+}
+function buildBlob(){
+  let parts=chunks;const cut=stopT-trim*1000;
+  if(trim>0&&chunks.length>4){const k=chunks.filter((c,i)=>i===0||c.t<=cut);if(k.length>2)parts=k}
+  const blob=new Blob(parts.map(c=>c.d),{type:mime});
+  $("oE").textContent=trim.toFixed(2).replace(".",",")+" s";
   if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(blob);
   $("pl").src=blobUrl;
   const ext=mime.includes("mp4")?"mp4":"webm";
@@ -336,8 +370,9 @@ function showReview(){
   const name="Aufnahme_"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+"."+ext;
   $("inf").textContent=name+" · "+(blob.size/1048576).toFixed(1)+" MB · "+ext.toUpperCase()+" · "+OW+"×"+OH;
   $("rv").dataset.name=name;$("rv")._blob=blob;
-  $("rv").classList.add("on");
+  $("pl").addEventListener("loadedmetadata",()=>{try{if(isFinite($("pl").duration))$("pl").currentTime=Math.max(0,$("pl").duration-3)}catch(e){}},{once:true});
 }
+$("sE").addEventListener("input",()=>{trim=+$("sE").value;buildBlob()});
 $("aL").addEventListener("click",()=>{const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
 $("aS").addEventListener("click",async()=>{
   const b=$("rv")._blob;if(!b)return;
