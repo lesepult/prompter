@@ -47,7 +47,7 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 .btn{display:block;width:100%;max-width:640px;margin:0 auto;min-height:54px;border:0;border-radius:14px;background:var(--acc);font-weight:700;font-size:18px}
 
 /* Prompter */
-#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden;overflow:clip;touch-action:none;user-select:none;-webkit-user-select:none}
 #pr.on{display:block}
 #cam{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:0}
 #cv{position:absolute;left:0;top:0;background:#000;z-index:1}
@@ -60,14 +60,15 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 #gd.on{display:block}
 #gd i{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.55)}
 #gd span{position:absolute;right:6px;font-size:12px;color:rgba(255,255,255,.8);transform:translateY(-120%)}
-#ov{position:absolute;left:0;right:0;top:0;overflow:hidden;touch-action:none;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.62) 80%,rgba(0,0,0,0));-webkit-mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent);mask-image:linear-gradient(transparent 0,#000 6%,#000 82%,transparent)}
+#ov{position:absolute;left:0;right:0;top:0;overflow:hidden;touch-action:none;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.6) 55%,rgba(0,0,0,.42));-webkit-mask-image:linear-gradient(transparent 0,#000 14px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(transparent 0,#000 14px,#000 calc(100% - 48px),transparent)}
 #tx{position:absolute;left:0;right:0;top:0;margin:0 auto;font-weight:700;line-height:1.32;will-change:transform;text-shadow:0 1px 3px #000}
 #tx p{margin:0 0 .7em}
 #tx .pz{color:#f2b9c2;font-weight:400}
 #mk{position:absolute;left:4%;width:0;height:0;border-top:9px solid transparent;border-bottom:9px solid transparent;border-left:13px solid var(--acc)}
-#bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:12px 10px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,rgba(0,0,0,.75) 40%)}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:12px 8px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,rgba(0,0,0,.75) 40%)}
+#bar .ic{flex:0 1 46px;min-width:34px;padding:0}
 .ic{min-width:46px;height:46px;border-radius:23px;border:0;background:rgba(255,255,255,.14);font-size:18px;padding:0 10px;white-space:nowrap}
-#wpm{font-variant-numeric:tabular-nums;font-size:13px;min-width:58px;text-align:center}
+#wpm{font-variant-numeric:tabular-nums;font-size:13px;line-height:1.25;flex:0 1 50px;min-width:40px;text-align:center}
 #rb{width:68px;height:68px;border-radius:34px;border:4px solid #fff;background:var(--rec);flex:none}
 #rb.st{background:#fff;border-color:var(--rec)}
 #rb.st::after{content:"";display:block;width:22px;height:22px;margin:auto;background:var(--rec);border-radius:4px}
@@ -122,7 +123,7 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
     <div class="row"><label for="sWpm">Tempo (Wörter/Min.)</label><input id="sWpm" type="range" min="80" max="200" step="5"><output id="oWpm"></output></div>
     <div class="row"><label for="sFs">Schriftgröße</label><input id="sFs" type="range" min="22" max="60" step="1"><output id="oFs"></output></div>
     <div class="row"><label for="sW">Spaltenbreite</label><input id="sW" type="range" min="55" max="100" step="5"><output id="oW"></output></div>
-    <div class="row"><label for="sH">Textfeld-Höhe</label><input id="sH" type="range" min="25" max="70" step="5"><output id="oH"></output></div>
+    <div class="row"><label for="sH">Textfeld-Höhe</label><input id="sH" type="range" min="25" max="70" step="1"><output id="oH"></output></div>
     <div class="row"><label for="sT">Abstand oben</label><input id="sT" type="range" min="0" max="15" step="1"><output id="oT"></output></div>
     <label class="tg"><input type="checkbox" id="cTm"> Text spiegeln (für Teleprompter-Glas)</label>
   </section>
@@ -302,7 +303,7 @@ registerProcessor("vox",Vox);
 <script>
 (()=>{
 "use strict";
-const BUILD=8;
+const BUILD=9;
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Wartet höchstens ms auf einen Vorgang: true = erledigt, false = fehlgeschlagen, null = Zeit abgelaufen.
@@ -315,12 +316,13 @@ addEventListener("error",e=>logErr((e.message||"Skriptfehler")+(e.lineno?" (Zeil
 addEventListener("unhandledrejection",e=>logErr(e.reason||"Abgelehnter Vorgang"));
 
 const SAMPLE="Guten Tag,\n\nich möchte Ihnen heute in zwei Minuten erklären, warum uns das Thema dieser Veranstaltung alle angeht. // \n\nDies ist ein Beispieltext. Ersetzen Sie ihn durch Ihre eigene Botschaft. Sprechen Sie ruhig, machen Sie Pausen, und schauen Sie direkt in die Kamera.\n\nVielen Dank.";
-const D={v:5,wpm:130,fs:36,w:60,h:30,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,hall:true,z:150,y:14,x:0,warm:0,res:"hi",ev:0,dg:true,ag:null};
+const D={v:6,wpm:130,fs:36,w:60,h:42,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,hall:true,z:150,y:14,x:0,warm:0,res:"hi",ev:0,dg:true,ag:null};
 let S=Object.assign({},D);
 try{const o=JSON.parse(localStorage.getItem("pr.s")||"{}");Object.assign(S,o);const v=o.v||1;
   if(v<3){S.as=true;S.hall=true}
   if(v<4){S.fs=D.fs;S.w=D.w;S.h=D.h}
   if(v<5){S.z=D.z;S.y=D.y;S.x=D.x;S.warm=0;S.res=D.res;S.ev=0;S.dg=true;S.ag=null;delete S.sh;delete S.wb}
+  if(v<6){S.h=Math.max(+S.h||0,D.h)}                       // mehr Vorschauzeilen unter der Leselinie
   S.v=D.v}catch(e){}
 let text=SAMPLE;try{const v=localStorage.getItem("pr.t");if(v!==null)text=v}catch(e){}
 // Text per Link: …/prompter/#t=<URL-kodierter Text> (der Teil nach # wird nie an einen Server gesendet)
@@ -798,6 +800,8 @@ cv.addEventListener("contextrestored",()=>{force=true});
 
 // ---------- Bedienung ----------
 $("open").addEventListener("click",openPr);
+// Die Prompter-Fläche bleibt immer an ihrem Platz (kein seitliches Verrutschen durch den Browser)
+$("pr").addEventListener("scroll",()=>{const p=$("pr");if(p.scrollLeft||p.scrollTop){p.scrollLeft=0;p.scrollTop=0}});
 $("bx").addEventListener("click",closePr);
 $("rb").addEventListener("click",()=>{
   if(cdStop){cdStop();return}
