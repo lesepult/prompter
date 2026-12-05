@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14100f">
 <title>Prompter</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#14100f;--panel:#1f1917;--line:#3a302c;--ink:#f4efe9;--mute:#a99d95;--acc:#a3273a;--rec:#e0303f}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+html.pron,html.pron body{overflow:hidden;overscroll-behavior:none}
 button,input,textarea,select{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -19,8 +23,11 @@ button,input,textarea,select{font:inherit;color:inherit}
 h1{font-size:26px;margin:0 0 4px}
 h2{font-size:17px;margin:22px 2px 8px}
 .sub{color:var(--mute);margin:0 0 14px;font-size:14px}
+.nw{white-space:nowrap}
+#up{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:var(--acc);font-size:15px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+#up button{min-height:40px;border:0;border-radius:10px;background:rgba(0,0,0,.3);padding:0 14px;font-weight:700}
 textarea{width:100%;min-height:40vh;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:17px;line-height:1.5;resize:vertical}
-textarea:focus,input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea:focus,input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .stats{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 2px 18px;font-size:15px}
 .stats b{font-size:20px}
 .hint{color:var(--mute);font-size:13px;margin:-8px 2px 6px}
@@ -32,16 +39,23 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 .r2{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:10px}
 .tg{display:flex;align-items:center;gap:10px;min-height:40px}
 .tg input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+details{margin:18px 2px 0;color:var(--mute);font-size:14px}
+summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
+#dxt{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0 10px}
+.sm{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 14px;color:var(--ink)}
 .go{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,var(--bg) 35%)}
 .btn{display:block;width:100%;max-width:640px;margin:0 auto;min-height:54px;border:0;border-radius:14px;background:var(--acc);font-weight:700;font-size:18px}
 
 /* Prompter */
-#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden}
+#pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #pr.on{display:block}
-#cam{position:absolute;left:0;bottom:0;width:4px;height:4px;opacity:.02;pointer-events:none;z-index:0}
-#cv{z-index:1}#gd,#ov,#pa,#cd,#lv,#tm,#er,#fr,#bar{z-index:2}
-#cv{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 0;background:#000}
+#cam{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:0}
+#cv{position:absolute;left:0;top:0;background:#000;z-index:1}
 #cv.mir{transform:scaleX(-1)}
+#gs,#gd,#ov,#pa,#cd,#lv,#tm,#er,#dg,#fr,#bar{z-index:2}
+#gs{position:absolute;left:0;top:0;display:none;touch-action:none}
+#pr.adj #gs{display:block}
+#pr.adj #ov{opacity:.12;pointer-events:none}
 #gd{position:absolute;pointer-events:none;display:none}
 #gd.on{display:block}
 #gd i{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.55)}
@@ -58,37 +72,47 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 #rb.st{background:#fff;border-color:var(--rec)}
 #rb.st::after{content:"";display:block;width:22px;height:22px;margin:auto;background:var(--rec);border-radius:4px}
 #lv{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 96px);width:110px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
-#lv b{display:block;height:100%;width:0;background:#5fd38a}
+#lv b{display:block;height:100%;width:100%;background:#5fd38a;transform-origin:0 50%;transform:scaleX(0)}
 #lv b.hot{background:var(--rec)}
+#dg{position:absolute;left:12px;right:96px;bottom:calc(env(safe-area-inset-bottom) + 110px);font-size:12px;line-height:1.3;color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000;pointer-events:none}
+#pr.recg #dg{display:none}
 #tm{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 90px);font-size:14px;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.55);display:none;font-variant-numeric:tabular-nums}
 #tm.on{display:block}#tm::before{content:"● ";color:var(--rec)}
-#pa{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);font-size:15px;padding:8px 14px;border-radius:14px;background:rgba(0,0,0,.6);display:none}
+#pa{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);font-size:15px;padding:8px 14px;border-radius:14px;background:rgba(0,0,0,.6);display:none;text-align:center;max-width:90%}
 #cd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-shadow:0 2px 12px #000;pointer-events:none}
 #cd.on{display:flex}
 #cd b{font-size:140px;line-height:1}
 #cd small{font-size:18px}
-#er{position:absolute;left:16px;right:16px;bottom:130px;padding:12px;border-radius:12px;background:rgba(163,39,58,.92);display:none;font-size:15px}
-#fr{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 96px);padding:12px;border-radius:14px;background:rgba(20,16,15,.92);display:none;gap:8px}
+#er{position:absolute;left:16px;right:16px;bottom:140px;padding:12px;border-radius:12px;background:rgba(163,39,58,.94);display:none;font-size:15px}
+#fr{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 96px);padding:12px;border-radius:14px;background:rgba(20,16,15,.94);display:none;gap:8px}
 #fr.on{display:grid}
-.fx{display:grid;grid-template-columns:4.5em 56px minmax(0,1fr) 56px;align-items:center;gap:8px}
+#frh{margin:0 0 2px;font-size:14px;color:var(--mute)}
+.fx{display:grid;grid-template-columns:5.4em 56px minmax(0,1fr) 56px;align-items:center;gap:8px}
 .fx .ic{width:56px;height:48px;font-size:20px}
-.fx output{text-align:center;font-variant-numeric:tabular-nums}
+.fx output{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.f4{display:grid;grid-template-columns:5.4em repeat(4,minmax(0,1fr));align-items:center;gap:8px}
+.f4 .ic{width:100%;height:48px;font-size:20px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+.f2 button{min-height:46px;border:0;border-radius:12px;background:rgba(255,255,255,.14);font-weight:700}
+.f2 .pri{background:var(--acc)}
 
-/* Review */
-#rv{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:12px}
+/* Prüfen */
+#rv{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:10px}
 #rv.on{display:flex}
 #pl{flex:1;width:100%;border-radius:12px;background:#000;object-fit:contain}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:50px;border:0;border-radius:12px;background:var(--panel);font-weight:700}
 .acts .pri{background:var(--acc)}
 #inf{color:var(--mute);font-size:13px;text-align:center;margin:0}
+#wr{margin:0;padding:10px 12px;border-radius:10px;background:var(--acc);font-size:14px}
 </style>
 </head>
 <body>
 
 <main id="ed">
   <h1>Prompter</h1>
-  <p class="sub">Text einfügen, Tempo wählen, aufnehmen. Der Text bleibt auf diesem Gerät. <span style="white-space:nowrap">Version 6</span></p>
+  <p class="sub">Text einfügen, Tempo wählen, aufnehmen. Der Text bleibt auf diesem Gerät. <span class="nw">Version <b id="ver"></b></span></p>
+  <div id="up" hidden><span>Eine neuere Version ist verfügbar.</span><button id="upb">Jetzt laden</button></div>
   <textarea id="t" spellcheck="false" aria-label="Redetext"></textarea>
   <div class="stats"><span><b id="sw">0</b> Wörter</span><span>ca. <b id="sd">0:00</b> Min.</span></div>
   <p class="hint">„//“ im Text setzt eine Sprechpause. Leerzeile = neuer Absatz.</p>
@@ -107,35 +131,40 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
   <section class="set">
     <label class="tg"><input type="checkbox" id="cRec"> Video aufnehmen (sonst nur Lauftext)</label>
     <div class="r2"><label for="sFmt">Format</label><select id="sFmt"><option value="916">Hochkant 9:16 (Story, Reel)</option><option value="45">Hochkant 4:5 (LinkedIn-Beitrag)</option></select></div>
+    <div class="r2"><label for="sRes">Kamerabild</label><select id="sRes"><option value="hi">Hoch (schärfer)</option><option value="std">Standard (Full HD)</option></select></div>
     <div class="row"><label for="sCd">Vorlauf</label><input id="sCd" type="range" min="3" max="10" step="1"><output id="oCd"></output></div>
     <label class="tg"><input type="checkbox" id="cAs"> Aufnahme endet automatisch nach dem Text</label>
-    <label class="tg"><input type="checkbox" id="cWb"> Lichtfarbe automatisch ausgleichen (z. B. gelbes Lampenlicht)</label>
-    <div class="row"><label for="sWarm">Wärme</label><input id="sWarm" type="range" min="-20" max="20" step="1"><output id="oWarm"></output></div>
-    <label class="tg"><input type="checkbox" id="cSh"> Bild leicht nachschärfen</label>
     <label class="tg"><input type="checkbox" id="cMir"> Vorschau spiegeln (das Video selbst bleibt richtig herum)</label>
     <label class="tg"><input type="checkbox" id="cGd"> Hilfslinie für die Augenhöhe</label>
     <div class="r2"><label for="sMic">Mikrofon</label><select id="sMic"><option value="">Standard</option></select></div>
-    <label class="tg"><input type="checkbox" id="cHall"> Raumhall dämpfen (empfohlen)</label>
+    <label class="tg"><input type="checkbox" id="cHall"> Klang aufbereiten und Raumhall dämpfen (empfohlen)</label>
     <label class="tg"><input type="checkbox" id="cNs"> Störgeräusche dämpfen (nur bei lauter Umgebung)</label>
+    <label class="tg"><input type="checkbox" id="cDg"> Statuszeile im Prompter anzeigen</label>
   </section>
-  <p class="hint" style="margin-top:8px">Bildausschnitt und Größe stellst du im Prompter über ▣ ein – so, wie du dich siehst, wird aufgenommen.</p>
+  <p class="hint" style="margin-top:8px">Bildausschnitt und Farbton stellst du im Prompter über ▣ ein: Bild mit dem Finger verschieben, mit zwei Fingern vergrößern. So, wie du dich siehst, wird aufgenommen.</p>
+  <details id="dx"><summary>Diagnose</summary><pre id="dxt"></pre><button id="dxc" class="sm">Diagnose kopieren</button></details>
 </main>
 <div class="go"><button class="btn" id="open">Zum Prompter</button></div>
 
 <section id="pr" aria-label="Prompter">
   <video id="cam" muted playsinline></video>
   <canvas id="cv"></canvas>
+  <div id="gs"></div>
   <div id="gd"><i id="g1"></i><span id="g1t">Augen</span></div>
   <div id="ov"><div id="mk"></div><div id="tx"></div></div>
   <div id="pa">Pausiert – tippen zum Weiterlaufen</div>
   <div id="cd"><b></b><small>Hände weg – Blick in die Kamera</small></div>
   <div id="lv" title="Tonpegel"><b></b></div>
+  <div id="dg"></div>
   <div id="tm">0:00</div>
   <div id="er"></div>
   <div id="fr" aria-label="Bildausschnitt">
+    <p id="frh"></p>
     <div class="fx"><span>Größe</span><button class="ic" data-k="z" data-d="-10" aria-label="Kleiner">−</button><output id="oZ"></output><button class="ic" data-k="z" data-d="10" aria-label="Größer">+</button></div>
-    <div class="fx"><span>Kopf</span><button class="ic" data-k="y" data-d="3" aria-label="Kopf höher">▲</button><output id="oY"></output><button class="ic" data-k="y" data-d="-3" aria-label="Kopf tiefer">▼</button></div>
-    <div class="fx"><span>Seite</span><button class="ic" data-k="x" data-d="-3" aria-label="Kopf nach links">◀</button><output id="oX"></output><button class="ic" data-k="x" data-d="3" aria-label="Kopf nach rechts">▶</button></div>
+    <div class="f4"><span>Lage</span><button class="ic" data-k="x" data-d="-5" aria-label="Kopf nach links">◀</button><button class="ic" data-k="y" data-d="5" aria-label="Kopf höher">▲</button><button class="ic" data-k="y" data-d="-5" aria-label="Kopf tiefer">▼</button><button class="ic" data-k="x" data-d="5" aria-label="Kopf nach rechts">▶</button></div>
+    <div class="fx"><span>Farbton</span><button class="ic" data-w="-2" aria-label="Kühler">−</button><output id="oW2"></output><button class="ic" data-w="2" aria-label="Wärmer">+</button></div>
+    <div class="fx" id="rEv" hidden><span>Helligkeit</span><button class="ic" data-ev="-1" aria-label="Dunkler">−</button><output id="oEv"></output><button class="ic" data-ev="1" aria-label="Heller">+</button></div>
+    <div class="f2"><button id="frR">Zurücksetzen</button><button id="frD" class="pri">Fertig</button></div>
   </div>
   <div id="bar">
     <button class="ic" id="bx" aria-label="Zurück zum Text">✕</button>
@@ -150,6 +179,7 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 
 <section id="rv" aria-label="Aufnahme prüfen">
   <video id="pl" controls playsinline></video>
+  <p id="wr" hidden></p>
   <p id="inf"></p>
   <div class="row"><label for="sE">Ende kürzen</label><input id="sE" type="range" min="0" max="4" step="0.25"><output id="oE"></output></div>
   <div class="acts">
@@ -159,13 +189,136 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
   </div>
 </section>
 
+<script type="text/plain" id="vox">
+// Tonaufbereitung für Sprache: Hochpass, leichte Klangkorrektur, automatische Lautstärke,
+// sanfte Kompression lauter Stellen, Absenkung von Hallfahnen in Pausen, Begrenzer mit Vorausschau.
+class Vox extends AudioWorkletProcessor{
+  constructor(o){
+    super();
+    const p=(o&&o.processorOptions)||{},sr=sampleRate,num=(v,d)=>typeof v==="number"&&isFinite(v)?v:d;
+    this.fx=p.fx!==false;
+    this.tgt=num(p.target,-15.4);        // Zielpegel der Sprache (dBFS); ergibt am Ausgang rund -19 LUFS (Mono)
+    this.known=typeof p.startDb==="number"&&isFinite(p.startDb);
+    this.gdb=this.known?Math.max(0,Math.min(34,p.startDb)):20;
+    this.g0db=this.gdb;this.L=this.tgt-this.gdb;this.g=Math.pow(10,this.gdb/20);
+    // Pegelschätzung: 50-ms-Rahmen, nur sprachähnliche Rahmen zählen (deutlich über dem Grundgeräusch)
+    this.fN=Math.round(.05*sr);this.fp=0;this.fn=0;this.warm=0;this.N=-95;
+    this.M=Math.round(num(p.mem,15)*20);this.H=new Float32Array(this.M);this.hi=0;this.hn=0;this.real=0;this.pre=0;
+    if(this.known){const pw=Math.pow(10,this.L/10);for(let i=0;i<6;i++)this.push(pw);this.pre=6}
+    const bq=(type,f,q,db)=>{
+      const w=2*Math.PI*f/sr,c=Math.cos(w),s=Math.sin(w),al=s/(2*q),A=Math.pow(10,db/40);let b0,b1,b2,a0,a1,a2;
+      if(type==="hp"){b0=(1+c)/2;b1=-(1+c);b2=(1+c)/2;a0=1+al;a1=-2*c;a2=1-al}
+      else{b0=1+al*A;b1=-2*c;b2=1-al*A;a0=1+al/A;a1=-2*c;a2=1-al/A}
+      return{b0:b0/a0,b1:b1/a0,b2:b2/a0,a1:a1/a0,a2:a2/a0,x1:0,x2:0,y1:0,y2:0};
+    };
+    this.hp=bq("hp",90,.707,0);this.mud=bq("pk",300,1,-2.5);this.pre2=bq("pk",3200,.9,2);
+    const k=t=>1-Math.exp(-1/(t*sr));
+    // Kompressor
+    this.cT=Math.pow(10,(this.tgt+num(p.cOff,6))/20);this.cSl=-(1-1/num(p.cR,3));
+    this.cAt=k(.005);this.cRl=k(.15);this.ce=0;
+    // Expander
+    this.eT=Math.pow(10,(this.tgt-num(p.eOff,20))/20);this.eF=Math.pow(10,-num(p.eMax,9)/20);
+    this.eAt=k(.002);this.eRl=k(.08);this.eOp=k(.004);this.eCl=k(.15);this.ee=0;this.eg=1;
+    // Begrenzer
+    this.C=Math.pow(10,num(p.ceil,-2)/20);this.CH=this.C*1.06;
+    this.la=Math.max(8,Math.round(.004*sr));this.buf=new Float32Array(this.la);this.bi=0;
+    this.lt=1;this.lg=1;this.hold=0;this.lRel=k(num(p.lRel,.08));this.lSm=1-Math.exp(-4/this.la);
+    this.tmp=new Float32Array(128);this.cnt=0;this.pk=0;this.minL=1;this.minC=1;this.bad=false;
+  }
+  push(pw){this.H[this.hi]=pw;this.hi=(this.hi+1)%this.M;if(this.hn<this.M)this.hn++}
+  frame(pw){
+    const fl=10*Math.log10(pw+1e-12);
+    if(this.warm<4){if(++this.warm===4)this.N=Math.max(-95,fl);return}
+    this.N=Math.max(-95,Math.min(this.N+.1,fl));             // Grundgeräusch: steigt langsam, fällt sofort
+    if(!(fl>this.N+9&&fl>-70))return;
+    this.push(pw);this.real++;
+    if(this.pre&&this.real>=20){this.hn=Math.min(this.hn,this.real);this.pre=0}
+    const H=this.H,n=this.hn,M=this.M;let s=0,mx=0;
+    for(let q=0;q<n;q++){const v=H[(this.hi-1-q+2*M)%M];s+=v;if(v>mx)mx=v}
+    const thr=s/n*.1;let s2=0,n2=0;
+    for(let q=0;q<n;q++){const v=H[(this.hi-1-q+2*M)%M];if(v>=thr){s2+=v;n2++}}
+    if(!n2)return;
+    let L=10*Math.log10(s2/n2+1e-12);
+    // Erstlauf ohne Vorwissen: anfangs am lautesten Rahmen orientieren, damit der erste Satz nicht zu laut wird
+    if(!this.known&&this.real<12){const w=this.real/12;L=w*L+(1-w)*(10*Math.log10(mx+1e-12)-1)}
+    this.L=L;
+  }
+  f(q,x){const y=q.b0*x+q.b1*q.x1+q.b2*q.x2-q.a1*q.y1-q.a2*q.y2;q.x2=q.x1;q.x1=x;q.y2=q.y1;q.y1=y;return y}
+  process(i,o){
+    const a=i[0]&&i[0][0],out=o[0];
+    if(!out||!out[0])return true;
+    const y=out[0],n=y.length;
+    if(!a){for(let j=0;j<n;j++)y[j]=0;return true}
+    if(this.bad){for(let j=0;j<n;j++)y[j]=Math.max(-.8,Math.min(.8,a[j]*8))}
+    else{try{this.run(a,y,n)}catch(e){this.bad=true;for(let j=0;j<n;j++)y[j]=Math.max(-.8,Math.min(.8,a[j]*8))}}
+    for(let c=1;c<out.length;c++)out[c].set(y);
+    return true;
+  }
+  run(a,y,n){
+    const sr=sampleRate,dt=n/sr;
+    if(this.tmp.length<n)this.tmp=new Float32Array(n);
+    const tmp=this.tmp;
+    for(let j=0;j<n;j++){
+      let x=a[j];if(!(x>-8&&x<8))x=0;          // defekte Abtastwerte verwerfen, damit die Filter stabil bleiben
+      x=this.f(this.hp,x);if(this.fx){x=this.f(this.mud,x);x=this.f(this.pre2,x)}
+      tmp[j]=x;this.fp+=x*x;if(++this.fn>=this.fN){this.frame(this.fp/this.fn);this.fp=0;this.fn=0}
+    }
+    // Automatische Lautstärke: folgt dem geschätzten Sprachpegel ruhig, am Anfang schneller
+    let want=Math.max(-6,Math.min(36,this.tgt-this.L));if(this.real<10&&want>this.g0db)want=this.g0db;
+    this.gdb+=(want-this.gdb)*(1-Math.exp(-dt/(this.real<20?.15:.3)));
+    const g0=this.g,g1=Math.pow(10,this.gdb/20),dg=(g1-g0)/n;this.g=g1;
+    const cT=this.cT,eT=this.eT,eF=this.eF,C=this.C,CH=this.CH,la=this.la,buf=this.buf;
+    for(let j=0;j<n;j++){
+      let v=tmp[j]*(g0+dg*(j+1));const av=v<0?-v:v;
+      // laute Stellen sanft zusammendrücken
+      this.ce+=(av-this.ce)*(av>this.ce?this.cAt:this.cRl);
+      if(this.ce>cT){const cg=Math.pow(this.ce/cT,this.cSl);v*=cg;if(cg<this.minC)this.minC=cg}
+      // Hallfahnen und Grundrauschen in Pausen absenken
+      if(this.fx){
+        this.ee+=(av-this.ee)*(av>this.ee?this.eAt:this.eRl);
+        const t=this.ee<eT?Math.max(eF,Math.pow(this.ee/eT+1e-9,.6)):1;
+        this.eg+=(t-this.eg)*(t>this.eg?this.eOp:this.eCl);v*=this.eg;
+      }
+      // Begrenzer: 4 ms Vorausschau
+      const m=v<0?-v:v,need=m>C?C/m:1;
+      if(need<=this.lt){this.lt=need;this.hold=la}else if(this.hold>0)this.hold--;else this.lt+=(1-this.lt)*this.lRel;
+      this.lg+=(this.lt-this.lg)*this.lSm;
+      const d=buf[this.bi];buf[this.bi]=v;if(++this.bi>=la)this.bi=0;
+      let w=d*this.lg;if(w>CH)w=CH;else if(w<-CH)w=-CH;
+      if(!(w===w))w=0;
+      y[j]=w;const aw=w<0?-w:w;if(aw>this.pk)this.pk=aw;if(this.lg<this.minL)this.minL=this.lg;
+    }
+    this.cnt+=n;
+    if(this.cnt>=sr/4){
+      this.cnt=0;
+      this.port.postMessage({g:this.gdb,L:this.L,N:this.N,pk:this.pk,lim:20*Math.log10(this.minL),cmp:20*Math.log10(this.minC),ok:this.real>=40});
+      this.pk=0;this.minL=1;this.minC=1;
+    }
+  }
+}
+registerProcessor("vox",Vox);
+</script>
+
 <script>
-{
+(()=>{
+"use strict";
+const BUILD=7;
 const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const errs=[];
+function logErr(e){let m;try{m=e&&e.name&&e.message?e.name+": "+e.message:String((e&&e.message)||e)}catch(x){m="Fehler"}
+  if(errs.length&&errs[errs.length-1].slice(9)===m)return;errs.push(new Date().toTimeString().slice(0,8)+" "+m);if(errs.length>8)errs.shift()}
+addEventListener("error",e=>logErr((e.message||"Skriptfehler")+(e.lineno?" (Zeile "+e.lineno+")":"")));
+addEventListener("unhandledrejection",e=>logErr(e.reason||"Abgelehnter Vorgang"));
+
 const SAMPLE="Guten Tag,\n\nich möchte Ihnen heute in zwei Minuten erklären, warum uns das Thema dieser Veranstaltung alle angeht. // \n\nDies ist ein Beispieltext. Ersetzen Sie ihn durch Ihre eigene Botschaft. Sprechen Sie ruhig, machen Sie Pausen, und schauen Sie direkt in die Kamera.\n\nVielen Dank.";
-const D={v:4,wpm:130,fs:36,w:60,h:30,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,hall:true,z:150,y:14,x:0,wb:true,warm:0,sh:true};
+const D={v:5,wpm:130,fs:36,w:60,h:30,top:5,rec:true,mir:true,tm:false,fmt:"916",cd:5,as:true,gd:true,mic:"",ns:false,hall:true,z:150,y:14,x:0,warm:0,res:"hi",ev:0,dg:true,ag:null};
 let S=Object.assign({},D);
-try{const st=JSON.parse(localStorage.getItem("pr.s")||"{}");Object.assign(S,st);const v=st.v||1;if(v<3){S.z=D.z;S.y=D.y;S.as=true;S.hall=true}if(v<4){S.fs=D.fs;S.w=D.w;S.h=D.h;S.wb=true;S.warm=0;S.sh=true}S.v=D.v}catch(e){}
+try{const o=JSON.parse(localStorage.getItem("pr.s")||"{}");Object.assign(S,o);const v=o.v||1;
+  if(v<3){S.as=true;S.hall=true}
+  if(v<4){S.fs=D.fs;S.w=D.w;S.h=D.h}
+  if(v<5){S.z=D.z;S.y=D.y;S.x=D.x;S.warm=0;S.res=D.res;S.ev=0;S.dg=true;S.ag=null;delete S.sh;delete S.wb}
+  S.v=D.v}catch(e){}
 let text=SAMPLE;try{const v=localStorage.getItem("pr.t");if(v!==null)text=v}catch(e){}
 // Text per Link: …/prompter/#t=<URL-kodierter Text> (der Teil nach # wird nie an einen Server gesendet)
 if(location.hash.startsWith("#t=")){
@@ -175,18 +328,29 @@ if(location.hash.startsWith("#t=")){
 const save=()=>{try{localStorage.setItem("pr.s",JSON.stringify(S));localStorage.setItem("pr.t",$("t").value)}catch(e){}};
 const words=s=>(s.replace(/\/\//g," ").match(/\S+/g)||[]).length;
 const fmt=sec=>{sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")};
+const sgn=v=>(v>0?"+":"")+String(Math.round(v*10)/10).replace(".",",");
 function stats(){const n=words($("t").value);$("sw").textContent=n;$("sd").textContent=fmt(n/S.wpm*60)}
 const isPr=()=>$("pr").classList.contains("on");
+const isRec=()=>!!rec&&rec.state==="recording";
+const inRv=()=>$("rv").classList.contains("on");
 
-// Einstellungen verbinden
+// ---------- Zustand ----------
+let stream=null,track=null,caps={},rec=null,cap=null,chunks=[],mime="",recT0=0,tmI=0,autoT=0,starting=false,cdStop=null,saved=false;
+let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="",stopT=0,trim=0;
+let OW=1080,OH=1920,DW=0,DH=0,DL=0;
+let ac=null,an=null,lvBuf=null,aOut=null,wk=null,wkUrl="",aInfo="aus",agSeen=null,lvHot=false;
+const cv=$("cv"),vid=$("cam"),cx=cv.getContext("2d"),lvB=$("lv").firstElementChild;
+const st={t0:0,lastTick:0,cam:0,draw:0,raf:0,drawMs:0,gap:0,camFps:null,drawFps:0,rafFps:0,avgMs:0,maxGap:0,starts:0,vis:0,mutes:0,
+  camDesc:"aus",setDesc:"",capDesc:"",recCam:0,recN:0,recGap:0,recSec:0,aPk:0,ag:null,lim:0,ev:null,last:""};
+
+// ---------- Einstellungen verbinden ----------
+$("ver").textContent=BUILD;
 $("t").value=text;
-const sl=[["sWpm","wpm","oWpm",v=>v],["sFs","fs","oFs",v=>v+" px"],["sW","w","oW",v=>v+" %"],["sH","h","oH",v=>v+" %"],["sT","top","oT",v=>v+" %"],["sCd","cd","oCd",v=>v+" s"],["sWarm","warm","oWarm",v=>(v>0?"+":"")+v]];
-for(const [id,k,o,f] of sl){const el=$(id);el.value=S[k];$(o).textContent=f(S[k]);el.addEventListener("input",()=>{S[k]=+el.value;$(o).textContent=f(S[k]);stats();save();if(isPr())layout()})}
-for(const [id,k] of [["cRec","rec"],["cMir","mir"],["cTm","tm"],["cAs","as"],["cGd","gd"],["cWb","wb"],["cSh","sh"]]){const el=$(id);el.checked=!!S[k];el.addEventListener("change",()=>{S[k]=el.checked;save();if(isPr())layout()})}
-$("cNs").checked=!!S.ns;$("cNs").addEventListener("change",()=>{S.ns=$("cNs").checked;save();stopCam()});
-$("cHall").checked=!!S.hall;$("cHall").addEventListener("change",()=>{S.hall=$("cHall").checked;save();stopCam()});
-$("sFmt").value=S.fmt;$("sFmt").addEventListener("change",()=>{S.fmt=$("sFmt").value;save()});
-$("sMic").addEventListener("change",()=>{S.mic=$("sMic").value;save();stopCam()});
+const sl=[["sWpm","wpm","oWpm",v=>v],["sFs","fs","oFs",v=>v+" px"],["sW","w","oW",v=>v+" %"],["sH","h","oH",v=>v+" %"],["sT","top","oT",v=>v+" %"],["sCd","cd","oCd",v=>v+" s"]];
+for(const [id,k,o,f] of sl){const el=$(id);el.value=S[k];$(o).textContent=f(S[k]);el.addEventListener("input",()=>{S[k]=+el.value;$(o).textContent=f(S[k]);stats();save()})}
+for(const [id,k] of [["cRec","rec"],["cMir","mir"],["cTm","tm"],["cAs","as"],["cGd","gd"],["cNs","ns"],["cHall","hall"],["cDg","dg"]]){const el=$(id);el.checked=!!S[k];el.addEventListener("change",()=>{S[k]=el.checked;save()})}
+for(const [id,k] of [["sFmt","fmt"],["sRes","res"]]){const el=$(id);el.value=S[k];if(el.value!==S[k]){S[k]=D[k];el.value=S[k]}el.addEventListener("change",()=>{S[k]=el.value;save()})}
+$("sMic").addEventListener("change",()=>{S.mic=$("sMic").value;save()});
 $("t").addEventListener("input",()=>{stats();save()});
 stats();
 
@@ -195,51 +359,13 @@ async function listMics(){
     const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput");
     const sel=$("sMic");sel.textContent="";
     const o0=document.createElement("option");o0.value="";o0.textContent="Standard";sel.appendChild(o0);
-    ds.forEach((d,i)=>{if(d.deviceId==="default"||d.deviceId==="communications")return;const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("Mikrofon "+(i+1));sel.appendChild(o)});
+    ds.forEach((d,i)=>{if(d.deviceId==="default"||d.deviceId==="communications"||!d.deviceId)return;const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("Mikrofon "+(i+1));sel.appendChild(o)});
     sel.value=[...sel.options].some(o=>o.value===S.mic)?S.mic:"";
   }catch(e){}
 }
 if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)listMics();
 
-// Zustand
-let stream=null,mic=null,rec=null,chunks=[],mime="",recT0=0,tmI=0,autoT=0;
-let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="";
-let OW=1080,OH=1920,ac=null,an=null,lvBuf=null,aOut=null;
-const cv=$("cv"),vid=$("cam");
-// Bildaufbereitung per WebGL: Ausschnitt, Weißabgleich, Kontrast, Sättigung, leichte Nachschärfung
-let gl=null,U={},tex=null;
-try{gl=cv.getContext("webgl",{alpha:false,premultipliedAlpha:false,preserveDrawingBuffer:true,antialias:false})}catch(e){gl=null}
-const cx=gl?null:cv.getContext("2d");
-if(gl){try{
-  const vs="attribute vec2 p;uniform vec4 c;varying vec2 uv;void main(){uv=vec2(c.x+(p.x*.5+.5)*c.z,c.y+(.5-p.y*.5)*c.w);gl_Position=vec4(p,0.,1.);}";
-  const fs="precision mediump float;uniform sampler2D t;uniform vec3 g;uniform vec2 px;uniform float sh,con,sat;varying vec2 uv;void main(){vec3 c=texture2D(t,uv).rgb;vec3 b=(texture2D(t,uv+vec2(px.x,0.)).rgb+texture2D(t,uv-vec2(px.x,0.)).rgb+texture2D(t,uv+vec2(0.,px.y)).rgb+texture2D(t,uv-vec2(0.,px.y)).rgb)*.25;c=c+(c-b)*sh;c*=g;c=(c-.5)*con+.5;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,sat);gl_FragColor=vec4(clamp(c,0.,1.),1.);}";
-  const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh};
-  const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,vs));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
-  const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-  const ap=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
-  for(const n of["c","g","px","sh","con","sat","t"])U[n]=gl.getUniformLocation(pr,n);
-  tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
-  for(const [k,v] of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-  gl.uniform1i(U.t,0);
-}catch(e){gl=null}}
-// Automatischer Weißabgleich: Grauwelt-Schätzung, nur zu 50 % angewendet, begrenzt und geglättet
-const wbc=document.createElement("canvas");wbc.width=wbc.height=24;const wbx=wbc.getContext("2d",{willReadFrequently:true});
-let gain=[1,1,1],wbT=0;
-function measureWB(){
-  if(!S.wb||!vid.videoWidth){gain=gain.map(v=>v+(1-v)*.2);return}
-  wbx.drawImage(vid,0,0,24,24);const d=wbx.getImageData(0,0,24,24).data;let r=0,g=0,b=0;
-  for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}
-  const m=(r+g+b)/3,k=.5,cl=v=>Math.max(.8,Math.min(1.35,v));
-  let t=[cl(1+k*(m/r-1)),cl(1+k*(m/g-1)),cl(1+k*(m/b-1))];
-  const L=(a,c)=>.299*a[0]*c[0]+.587*a[1]*c[1]+.114*a[2]*c[2],mean=[r,g,b];t=t.map(v=>v*L(mean,[1,1,1])/L(mean,t));
-  gain=gain.map((v,i)=>v*.75+t[i]*.25);
-}
-let lastFrame=0;
-// Gezeichnet wird genau einmal pro Kamerabild (spart Rechenzeit, verhindert Ruckeln)
-const rvfc=!!(HTMLVideoElement.prototype.requestVideoFrameCallback);
-function watchFrames(){if(!rvfc)return;const f=()=>{lastFrame=performance.now();if(isPr())draw();if(stream)vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
-vid.addEventListener("pause",()=>{if(stream)vid.play().catch(()=>{})});
-
+// ---------- Lauftext ----------
 function render(){
   const tx=$("tx");tx.textContent="";
   for(const p of $("t").value.split(/\n\s*\n/)){
@@ -257,122 +383,241 @@ function layout(){
   OW=1080;OH=S.fmt==="45"?1350:1920;
   if(cv.width!==OW||cv.height!==OH){cv.width=OW;cv.height=OH}
   cv.classList.toggle("mir",!!S.mir);
-  // angezeigter Bildbereich (oben ausgerichtet)
-  const sc=Math.min(W/OW,H/OH),dw=OW*sc,dh=OH*sc,dl=(W-dw)/2;
-  const gd=$("gd");gd.classList.toggle("on",!!S.gd);
-  Object.assign(gd.style,{left:dl+"px",top:"0px",width:dw+"px",height:dh+"px"});
-  $("g1").style.top=$("g1t").style.top=(dh*0.40)+"px";
+  // angezeigter Bildbereich (oben ausgerichtet); die Größe wird ausdrücklich gesetzt
+  const sc=Math.min(W/OW,H/OH);DW=OW*sc;DH=OH*sc;DL=(W-DW)/2;
+  for(const el of [cv,$("gs"),$("gd")])Object.assign(el.style,{left:DL+"px",top:"0px",width:DW+"px",height:DH+"px"});
+  $("gd").classList.toggle("on",!!S.gd&&!!S.rec);
+  $("g1").style.top=$("g1t").style.top=(DH*.4)+"px";
   ov.style.top=Math.round(H*S.top/100)+"px";ov.style.height=Math.round(H*S.h/100)+"px";
   tx.style.fontSize=S.fs+"px";tx.style.width=S.w+"%";
   readY=Math.round(S.fs*1.6);
   tx.style.paddingTop=readY+"px";tx.style.paddingBottom=Math.round(H*S.h/100)+"px";
-  $("mk").style.top=(readY+S.fs*0.66-9)+"px";
+  $("mk").style.top=(readY+S.fs*.66-9)+"px";
   maxPos=Math.max(0,tx.scrollHeight-readY-Math.round(H*S.h/100));
   pxs=maxPos/((words($("t").value)||1)/S.wpm*60);
   $("wpm").textContent=S.wpm+" W/min";
+  $("bf").hidden=!S.rec;$("dg").hidden=!S.dg;$("lv").hidden=!S.rec;
   pos=Math.min(pos,maxPos);paint();
 }
 function paint(){$("tx").style.transform="translateY("+(-pos)+"px)"+(S.tm?" scaleX(-1)":"")}
-
-// Kamerabild in festen Ausschnitt zeichnen – genau dieses Bild wird aufgenommen
-function draw(){
-  if(stream&&vid.paused)vid.play().catch(()=>{});
-  if(rec&&rec.state==="recording"&&vid.requestVideoFrameCallback&&lastFrame&&performance.now()-lastFrame>1500){showErr("Das Kamerabild ist stehen geblieben. Bitte Aufnahme beenden und neu starten.")}
-  const vw=vid.videoWidth,vh=vid.videoHeight;
-  if(!vw||!vh){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT)}else{cx.fillStyle="#000";cx.fillRect(0,0,OW,OH)}return}
-  const A=OW/OH,z=S.z/100;
-  let sw=vw,sh=vw/A;if(sh>vh){sh=vh;sw=vh*A}
-  sw/=z;sh/=z;
-  let sx=(vw-sw)/2+(S.mir?1:-1)*(S.x/100)*vw*0.5,sy=(vh-sh)/2+(S.y/100)*vh*0.5;
-  sx=Math.max(0,Math.min(vw-sw,sx));sy=Math.max(0,Math.min(vh-sh,sy));
-  const now=performance.now();if(now-wbT>1000&&!(rec&&rec.state==="recording")){wbT=now;measureWB()}
-  if(gl){
-    gl.viewport(0,0,OW,OH);gl.bindTexture(gl.TEXTURE_2D,tex);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,vid);
-    const w=S.warm/200;
-    gl.uniform4f(U.c,sx/vw,sy/vh,sw/vw,sh/vh);gl.uniform3f(U.g,gain[0]*(1+w),gain[1],gain[2]*(1-w));
-    gl.uniform2f(U.px,1/vw,1/vh);gl.uniform1f(U.sh,S.sh?.45:0);gl.uniform1f(U.con,1.05);gl.uniform1f(U.sat,.96);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-  }else cx.drawImage(vid,sx,sy,sw,sh,0,0,OW,OH);
-}
-function level(){
-  if(!an)return;an.getFloatTimeDomainData(lvBuf);let pk=0;for(const v of lvBuf)pk=Math.max(pk,Math.abs(v));
-  const db=20*Math.log10(pk||1e-6),pc=Math.max(0,Math.min(100,(db+50)/50*100));
-  const b=$("lv").firstChild;b.style.width=pc+"%";b.classList.toggle("hot",db>-3);
-}
-function tick(t){
-  if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
-    if(pos>=maxPos){setRun(false);if(rec&&rec.state==="recording"&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
-  lastT=t;if(isPr()){if(!rvfc)draw();level()}
-  raf=requestAnimationFrame(tick);
-}
 function setRun(v){run=v;lastT=0;$("pa").textContent="Pausiert – tippen zum Weiterlaufen";$("pa").style.display=(!v&&pos>0&&pos<maxPos)?"block":"none"}
 
-async function startCam(){
-  $("er").style.display="none";
-  if(stream)return true;
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr("Dieser Browser gibt keinen Kamerazugriff. Bitte die Seite in Chrome über https öffnen.");return false}
-  const audio={echoCancellation:false,autoGainControl:false,noiseSuppression:!!S.ns,channelCount:1,sampleRate:48000};
-  if(S.mic)audio.deviceId={exact:S.mic};
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio});
-  }catch(e){
-    try{delete audio.deviceId;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio})}
-    catch(e2){showErr("Kein Zugriff auf Kamera oder Mikrofon ("+(e2.name||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return false}
+// ---------- Bild: Ausschnitt und Farbe ----------
+// Ausschnitt in Kamerapixeln. Genau dieses Bild wird angezeigt und aufgenommen.
+function geom(){
+  const vw=vid.videoWidth,vh=vid.videoHeight;if(!vw||!vh)return null;
+  const A=OW/OH,z=Math.max(1,S.z/100);
+  let sw=vw,sh=vw/A;if(sh>vh){sh=vh;sw=vh*A}
+  sw/=z;sh/=z;
+  const mx=(vw-sw)/2,my=(vh-sh)/2;
+  let ox=(S.mir?1:-1)*(S.x/100)*vw*.5,oy=(S.y/100)*vh*.5;
+  ox=Math.max(-mx,Math.min(mx,ox));oy=Math.max(-my,Math.min(my,oy));
+  return{vw,vh,sw,sh,mx,my,sx:mx+ox,sy:my+oy};
+}
+function clampS(){
+  S.z=Math.max(100,Math.min(300,Math.round(S.z)));
+  const g=geom();
+  if(g){const lx=g.mx/(g.vw*.5)*100,ly=g.my/(g.vh*.5)*100;S.x=Math.max(-lx,Math.min(lx,S.x));S.y=Math.max(-ly,Math.min(ly,S.y))}
+  else{S.x=Math.max(-60,Math.min(60,S.x));S.y=Math.max(-60,Math.min(60,S.y))}
+  S.x=Math.round(S.x*10)/10;S.y=Math.round(S.y*10)/10;
+}
+let dodge="";
+function draw(){
+  const g=geom();
+  if(!g){cx.fillStyle="#000";cx.fillRect(0,0,OW,OH);return}
+  cx.drawImage(vid,g.sx,g.sy,g.sw,g.sh,0,0,OW,OH);
+  // Farbton: hebt einzelne Farbkanäle an (ein einfacher, schneller Zeichenschritt)
+  if(dodge){cx.globalCompositeOperation="color-dodge";cx.fillStyle=dodge;cx.fillRect(0,0,OW,OH);cx.globalCompositeOperation="source-over"}
+}
+// Farbton von Hand: wärmer hebt Rot (und etwas Grün) an, kühler hebt Blau (und etwas Grün) an
+function setDodge(){
+  const w=Math.max(-20,Math.min(20,S.warm||0)),a=Math.abs(w);
+  const g=[w>0?1+.015*a:1,1+.006*a,w<0?1+.015*a:1],c=g.map(v=>Math.round(255*(1-1/v)));
+  dodge=w?"rgb("+c[0]+","+c[1]+","+c[2]+")":"";
+}
+setDodge();
+
+// ---------- Bildtakt ----------
+// Gezeichnet wird einmal je neuem Kamerabild. Meldet der Browser keine Kamerabilder, wird nach Zeit gezeichnet.
+const rvfc=!!HTMLVideoElement.prototype.requestVideoFrameCallback;
+let vfc=0,fresh=false,lastFrame=0,lastDraw=0,presented=0;
+function onVF(now,md){
+  vfc=0;fresh=true;lastFrame=performance.now();
+  if(md&&md.presentedFrames){st.cam+=presented?Math.max(1,md.presentedFrames-presented):1;presented=md.presentedFrames}else st.cam++;
+  if(stream)vfc=vid.requestVideoFrameCallback(onVF);
+}
+function armVF(){if(rvfc&&stream&&!vfc)vfc=vid.requestVideoFrameCallback(onVF)}
+function disarmVF(){if(vfc){try{vid.cancelVideoFrameCallback(vfc)}catch(e){}vfc=0}}
+vid.addEventListener("pause",()=>{if(stream)vid.play().catch(()=>{})});
+
+function level(){
+  if(!an)return;an.getFloatTimeDomainData(lvBuf);let pk=0;
+  for(let i=0;i<lvBuf.length;i++){const v=lvBuf[i]<0?-lvBuf[i]:lvBuf[i];if(v>pk)pk=v}
+  if(pk>st.aPk)st.aPk=pk;
+  const db=20*Math.log10(pk||1e-6),pc=Math.max(0,Math.min(1,(db+50)/50));
+  lvB.style.transform="scaleX("+pc.toFixed(3)+")";
+  const hot=st.lim<-8;if(hot!==lvHot){lvHot=hot;lvB.classList.toggle("hot",hot)}
+}
+function step(t){
+  const now=performance.now();
+  if(st.lastTick){const g=now-st.lastTick;if(g>st.gap)st.gap=g}
+  st.lastTick=now;st.raf++;
+  if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
+    if(pos>=maxPos){setRun(false);if(isRec()&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
+  lastT=t;
+  if(!isPr())return;
+  if(stream){
+    const byFrame=rvfc&&now-lastFrame<250;
+    if(byFrame?fresh:now-lastDraw>=30){fresh=false;const a=performance.now();draw();st.drawMs+=performance.now()-a;st.draw++;lastDraw=now}
   }
-  vid.srcObject=stream;try{await vid.play()}catch(e){}
-  lastFrame=performance.now();watchFrames();
+  level();
+  if(now-st.t0>=1000)second(now);
+}
+function tick(t){try{step(t)}catch(e){logErr(e)}raf=requestAnimationFrame(tick)}
+function second(now){
+  const dt=(now-st.t0)/1000||1;
+  st.camFps=rvfc&&stream?Math.round(st.cam/dt):null;st.drawFps=Math.round(st.draw/dt);st.rafFps=Math.round(st.raf/dt);
+  st.avgMs=st.draw?Math.round(st.drawMs/st.draw*10)/10:0;st.maxGap=Math.round(st.gap);
+  if(isRec()){st.recCam+=st.cam;st.recN++;if(st.gap>st.recGap)st.recGap=st.gap}
+  st.cam=st.draw=st.raf=0;st.drawMs=0;st.gap=0;st.t0=now;
+  if(stream){
+    if(vid.videoWidth)st.camDesc=vid.videoWidth+"×"+vid.videoHeight;
+    if(isRec()&&rvfc&&lastFrame&&now-lastFrame>1500)showErr("Das Kamerabild ist stehen geblieben. Bitte die Aufnahme beenden und neu starten.");
+  }
+  showDiag();
+}
+function showDiag(){
+  if(!S.dg)return;
+  let s="V"+BUILD;
+  if(S.rec){
+    s+=" · "+(stream&&vid.videoWidth?st.camDesc:"Kamera startet …");
+    if(st.camFps!=null&&stream)s+=" · "+st.camFps+" Bilder/s";
+    if(st.camFps!=null&&stream&&st.camFps>3&&st.camFps<21)s+=" · wenig Licht";
+    if(st.maxGap>150)s+=" · Aussetzer "+st.maxGap+" ms";
+  }
+  if(errs.length)s+=" · Fehler (siehe Diagnose)";
+  $("dg").textContent=s;
+}
+
+// ---------- Kamera und Mikrofon ----------
+// Die Kamera läuft nur, solange der Prompter sichtbar ist. Sonst sind Kamera und Mikrofon frei für andere Apps.
+const wantCam=()=>isPr()&&S.rec&&document.visibilityState==="visible"&&!inRv();
+let camP=Promise.resolve();
+function syncCam(){camP=camP.then(async()=>{const w=wantCam();if(w&&!stream)await openCam();else if(!w&&stream)closeCam()}).catch(logErr);return camP}
+function showErr(m){const e=$("er");e.textContent=m;e.style.display="block"}
+function hideErr(){$("er").style.display="none"}
+async function openCam(){
+  hideErr();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr("Dieser Browser gibt keinen Kamerazugriff. Bitte die Seite in Chrome über https öffnen.");return}
+  const audio={echoCancellation:false,autoGainControl:false,noiseSuppression:!!S.ns,channelCount:1,sampleRate:48000},a2=Object.assign({},audio);
+  if(S.mic)audio.deviceId={exact:S.mic};
+  const hi=S.res==="hi",video={facingMode:"user",width:{ideal:hi?2560:1920},height:{ideal:hi?1440:1080},frameRate:{ideal:30}};
+  const tries=[{video,audio},{video:{facingMode:"user",width:{ideal:1920},height:{ideal:1080}},audio:a2},{video:{facingMode:"user"},audio:a2},{video:true,audio:true}];
+  let s=null,err=null;
+  for(let i=0;i<tries.length&&!s;i++){
+    try{s=await navigator.mediaDevices.getUserMedia(tries[i])}
+    catch(e){err=e;if(e&&(e.name==="NotAllowedError"||e.name==="SecurityError"))break;await sleep(400)}
+  }
+  if(!s){logErr(err);showErr("Kein Zugriff auf Kamera oder Mikrofon ("+((err&&err.name)||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return}
+  if(!wantCam()){s.getTracks().forEach(t=>t.stop());return}
+  stream=s;track=s.getVideoTracks()[0]||null;st.starts++;
+  try{caps=track&&track.getCapabilities?track.getCapabilities():{}}catch(e){caps={}}
+  if(track){
+    track.addEventListener("ended",()=>{if(track&&stream===s){logErr("Kamera vom Gerät beendet");lost()}});
+    track.addEventListener("mute",()=>{st.mutes++});
+  }
+  vid.srcObject=s;try{await vid.play()}catch(e){logErr(e)}
+  presented=0;fresh=false;lastFrame=0;lastDraw=0;armVF();
+  try{const g=track.getSettings();st.setDesc=(g.width||"?")+"×"+(g.height||"?")+(g.frameRate?" @"+Math.round(g.frameRate*10)/10:"")}catch(e){st.setDesc=""}
+  st.capDesc=["zoom","exposureCompensation","colorTemperature","whiteBalanceMode","exposureMode","focusMode","pointsOfInterest"].filter(k=>caps&&caps[k]!=null).join(", ");
+  if(S.ev)applyEv();
+  showFr();
   await buildAudio();
   listMics();
-  return true;
 }
-const EXP=`class E extends AudioWorkletProcessor{constructor(){super();this.e=0;this.g=1}
-process(i,o){const a=i[0]&&i[0][0];if(!a)return true;const sr=sampleRate,
-at=Math.exp(-1/(.002*sr)),rl=Math.exp(-1/(.06*sr)),go=Math.exp(-1/(.003*sr)),gc=Math.exp(-1/(.18*sr)),th=Math.pow(10,-42/20);
-for(let n=0;n<a.length;n++){const x=Math.abs(a[n]);this.e=x>this.e?at*this.e+(1-at)*x:rl*this.e+(1-rl)*x;
-let t=1;if(this.e<th){t=Math.max(.3,Math.pow(this.e/th+1e-9,1.2))}
-this.g=t>this.g?go*this.g+(1-go)*t:gc*this.g+(1-gc)*t;
-for(const ch of o[0])ch[n]=a[n]*this.g}return true}}registerProcessor("exp",E)`;
-// Ton: Rumpeln weg (Hochpass), Hallfahnen zwischen Wörtern absenken (Expander), Sprache etwas klarer, Pegel ausgleichen
-async function buildAudio(){
-  aOut=null;an=null;
-  try{
-    ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});try{await ac.resume()}catch(e){}
-    const src=ac.createMediaStreamSource(stream);
-    an=ac.createAnalyser();an.fftSize=1024;lvBuf=new Float32Array(an.fftSize);
-    if(!S.hall){src.connect(an);return}
-    const hp=ac.createBiquadFilter();hp.type="highpass";hp.frequency.value=90;hp.Q.value=.7;
-    const mud=ac.createBiquadFilter();mud.type="peaking";mud.frequency.value=300;mud.Q.value=1;mud.gain.value=-2.5;
-    const pr=ac.createBiquadFilter();pr.type="peaking";pr.frequency.value=3200;pr.Q.value=.9;pr.gain.value=2;
-    let node=src;node.connect(hp);hp.connect(mud);mud.connect(pr);node=pr;
-    try{await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([EXP],{type:"application/javascript"})));const ex=new AudioWorkletNode(ac,"exp");node.connect(ex);node=ex}catch(e){}
-    const co=ac.createDynamicsCompressor();co.threshold.value=-24;co.knee.value=8;co.ratio.value=3;co.attack.value=.005;co.release.value=.2;
-    const mk=ac.createGain();mk.gain.value=2.8;
-    const lim=ac.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.1;
-    node.connect(co);co.connect(mk);mk.connect(lim);lim.connect(an);
-    const dst=ac.createMediaStreamDestination();lim.connect(dst);aOut=dst.stream.getAudioTracks()[0]||null;
-  }catch(e){an=null;aOut=null}
+function closeCam(){
+  disarmVF();
+  if(agSeen!=null){S.ag=Math.round(agSeen*10)/10;save()}
+  if(stream)stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
+  stream=null;track=null;caps={};vid.srcObject=null;
+  try{if(wk)wk.port.onmessage=null}catch(e){}
+  try{ac&&ac.close()}catch(e){}
+  ac=null;an=null;aOut=null;wk=null;aInfo="aus";st.camFps=null;
+  lvB.style.transform="scaleX(0)";
+  try{cx.fillStyle="#000";cx.fillRect(0,0,OW,OH)}catch(e){}
 }
-function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}try{ac&&ac.close()}catch(e){}ac=null;an=null}
-function showErr(m){const e=$("er");e.textContent=m;e.style.display="block"}
+function lost(){
+  if(isRec())stopRec(false);
+  closeCam();showErr("Die Kamera wurde unterbrochen. Sie wird neu gestartet.");
+  setTimeout(()=>{hideErr();syncCam()},800);
+}
+// Belichtung über die Kamera selbst (nur wenn das Gerät es anbietet)
+const evInfo=()=>{const c=caps&&caps.exposureCompensation;return c&&typeof c.min==="number"&&typeof c.max==="number"&&c.max>c.min?c:null};
+async function applyEv(){
+  const c=evInfo();if(!c||!track)return;
+  const v=Math.max(c.min,Math.min(c.max,S.ev||0));
+  try{await track.applyConstraints({advanced:[{exposureCompensation:v}]});st.ev=v}catch(e){logErr(e);st.ev=null}
+}
 
+// ---------- Ton ----------
+async function buildAudio(){
+  aOut=null;an=null;wk=null;agSeen=null;st.ag=null;st.lim=0;
+  const at=stream&&stream.getAudioTracks()[0];if(!at){aInfo="kein Mikrofon";return}
+  try{
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    try{await ac.resume()}catch(e){}
+    const src=ac.createMediaStreamSource(new MediaStream([at]));
+    an=ac.createAnalyser();an.fftSize=1024;lvBuf=new Float32Array(an.fftSize);
+    const dst=ac.createMediaStreamDestination();let node=null;
+    try{
+      if(!wkUrl)wkUrl=URL.createObjectURL(new Blob([$("vox").textContent],{type:"application/javascript"}));
+      await ac.audioWorklet.addModule(wkUrl);
+      const opt={fx:!!S.hall};if(typeof S.ag==="number")opt.startDb=S.ag;
+      wk=new AudioWorkletNode(ac,"vox",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit",processorOptions:opt});
+      wk.port.onmessage=e=>{const d=e.data;if(d&&typeof d.g==="number"){st.ag=d.g;st.lim=d.lim;if(d.ok)agSeen=d.g}};
+      wk.onprocessorerror=()=>logErr("Tonaufbereitung ausgefallen");
+      src.connect(wk);node=wk;aInfo=S.hall?"aufbereitet":"nur Lautstärke";
+    }catch(e){
+      logErr(e);
+      const gn=ac.createGain();gn.gain.value=10;
+      const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.12;
+      src.connect(gn);gn.connect(lim);node=lim;aInfo="einfach verstärkt";
+    }
+    node.connect(an);node.connect(dst);
+    aOut=dst.stream.getAudioTracks()[0]||null;
+  }catch(e){logErr(e);an=null;aOut=null;aInfo="unbearbeitet"}
+}
+
+// ---------- Prompter öffnen und schließen ----------
+async function reWake(){try{if("wakeLock" in navigator)wake=await navigator.wakeLock.request("screen")}catch(e){}}
 async function openPr(){
-  save();render();$("pr").classList.add("on");
-  try{await document.documentElement.requestFullscreen({navigationUI:"hide"})}catch(e){}
-  try{if("wakeLock" in navigator)wake=await navigator.wakeLock.request("screen")}catch(e){}
-  pos=0;setRun(false);
+  save();render();hideErr();
+  $("pr").classList.add("on");document.documentElement.classList.add("pron");
+  pos=0;setRun(false);st.t0=performance.now();st.lastTick=0;showDiag();
   requestAnimationFrame(()=>{layout();if(!raf)raf=requestAnimationFrame(tick)});
-  try{document.fonts.ready.then(layout)}catch(e){}
-  if(S.rec)await startCam();
+  try{document.fonts.ready.then(()=>{if(isPr())layout()})}catch(e){}
+  try{await document.documentElement.requestFullscreen({navigationUI:"hide"})}catch(e){}
+  try{await screen.orientation.lock("portrait")}catch(e){}
+  reWake();
+  syncCam();
 }
 async function closePr(){
   if(rec&&rec.state!=="inactive")return;
-  setRun(false);stopCam();$("pr").classList.remove("on");$("fr").classList.remove("on");
+  if(cdStop)cdStop();
+  setRun(false);setAdj(false);$("pr").classList.remove("on");document.documentElement.classList.remove("pron");
+  syncCam();
+  try{screen.orientation.unlock()}catch(e){}
   try{if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}
-  try{wake&&wake.release();wake=null}catch(e){}
+  try{wake&&wake.release()}catch(e){}wake=null;
 }
-function countdown(){return new Promise(res=>{const c=$("cd"),b=c.firstElementChild;let n=S.cd;b.textContent=n;c.classList.add("on");
-  const i=setInterval(()=>{n--;if(n<=0){clearInterval(i);c.classList.remove("on");res()}else b.textContent=n},1000)})}
+
+// ---------- Aufnahme ----------
+function countdown(){return new Promise(res=>{
+  const c=$("cd"),b=c.firstElementChild;let n=S.cd;b.textContent=n;c.classList.add("on");
+  const done=ok=>{clearInterval(i);c.classList.remove("on");cdStop=null;res(ok)};
+  const i=setInterval(()=>{n--;if(n<=0)done(true);else b.textContent=n},1000);
+  cdStop=()=>done(false);
+})}
 function pickMime(){
   if(!window.MediaRecorder)return null;
   for(const m of["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"])
@@ -380,36 +625,53 @@ function pickMime(){
   return "";
 }
 async function startRec(){
-  $("fr").classList.remove("on");
-  if(S.rec){
-    if(!await startCam())return;
-    const m=pickMime();if(m===null){showErr("Aufnahme wird von diesem Browser nicht unterstützt.");return}
+  if(starting)return;starting=true;
+  try{
+    setAdj(false);hideErr();
+    if(!S.rec){pos=0;paint();if(await countdown())setRun(true);return}
+    await syncCam();
+    if(!stream){if($("er").style.display!=="block")showErr("Die Kamera ist noch nicht bereit. Bitte kurz warten und erneut starten.");return}
+    const m=pickMime();if(m===null){showErr("Die Aufnahme wird von diesem Browser nicht unterstützt.");return}
     pos=0;paint();
-    await countdown();
-    const out=new MediaStream([...cv.captureStream(30).getVideoTracks(),...(aOut?[aOut]:stream.getAudioTracks())]);
+    if(!(await countdown()))return;
+    if(!stream||!isPr())return;
+    try{if(ac&&ac.state!=="running")await ac.resume()}catch(e){}
+    const at=(aOut&&ac&&ac.state==="running")?aOut:stream.getAudioTracks()[0];
+    cap=cv.captureStream();
+    const out=new MediaStream([...cap.getVideoTracks(),...(at?[at]:[])]);
     chunks=[];autoT=0;
-    try{rec=new MediaRecorder(out,m?{mimeType:m,videoBitsPerSecond:10000000,audioBitsPerSecond:192000}:{})}catch(e){rec=new MediaRecorder(out)}
+    try{rec=new MediaRecorder(out,m?{mimeType:m,videoBitsPerSecond:10000000,audioBitsPerSecond:192000}:{})}catch(e){logErr(e);rec=new MediaRecorder(out)}
     mime=rec.mimeType||m||"video/webm";
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push({t:performance.now(),d:e.data})};
+    rec.onerror=e=>{logErr((e&&e.error)||"Aufnahmefehler");showErr("Die Aufnahme wurde vom Gerät abgebrochen.")};
     rec.onstop=showReview;
-    rec.start(250);recT0=Date.now();
-    $("tm").classList.add("on");tmI=setInterval(()=>{$("tm").textContent=fmt((Date.now()-recT0)/1000)},500);
+    st.recCam=0;st.recN=0;st.recGap=0;st.aPk=0;
+    rec.start(250);recT0=performance.now();
+    $("pr").classList.add("recg");
+    $("tm").textContent="0:00";$("tm").classList.add("on");tmI=setInterval(()=>{$("tm").textContent=fmt((performance.now()-recT0)/1000)},500);
     $("rb").classList.add("st");$("rb").setAttribute("aria-label","Aufnahme beenden");
-    setTimeout(()=>{if(rec&&rec.state==="recording")setRun(true)},1000);
-    return;
-  }else{pos=0;paint();await countdown()}
-  setRun(true);
+    // eine Sekunde ruhiges Bild, dann läuft der Text los
+    setTimeout(()=>{if(isRec()&&pos===0&&!run)setRun(true)},1000);
+  }catch(e){logErr(e);showErr("Die Aufnahme konnte nicht gestartet werden.")}
+  finally{starting=false}
 }
-let stopT=0,trim=0;
 function stopRec(auto){
-  clearTimeout(autoT);autoT=0;setRun(false);clearInterval(tmI);$("tm").classList.remove("on");
+  clearTimeout(autoT);autoT=0;setRun(false);clearInterval(tmI);$("tm").classList.remove("on");$("pr").classList.remove("recg");
   $("rb").classList.remove("st");$("rb").setAttribute("aria-label","Start");
   // Beim Stoppen von Hand den Griff zum Knopf verwerfen (im Prüfbildschirm einstellbar)
-  stopT=performance.now();trim=auto?0:1.5;
-  if(rec&&rec.state!=="inactive")rec.stop();
+  stopT=performance.now();trim=auto?0:1.5;st.recSec=(stopT-recT0)/1000;
+  if(agSeen!=null){S.ag=Math.round(agSeen*10)/10;save()}
+  try{if(rec&&rec.state!=="inactive")rec.stop()}catch(e){logErr(e)}
 }
 function showReview(){
-  rec=null;stopCam();$("sE").value=trim;buildBlob();$("rv").classList.add("on");
+  rec=null;try{cap&&cap.getTracks().forEach(t=>t.stop())}catch(e){}cap=null;
+  const fps=rvfc&&st.recN?Math.round(st.recCam/st.recN):null,quiet=st.aPk<.003;
+  st.last=fmt(st.recSec)+" min"+(fps!=null?" · "+fps+" Bilder/s":"")+" · Ton "+(quiet?"fehlt":"vorhanden")+" · längste Pause "+Math.round(st.recGap)+" ms";
+  let w="";if(quiet)w="Achtung: Es wurde kein Ton aufgenommen. Bitte Mikrofon prüfen.";else if(fps!=null&&st.recN>2&&fps<8)w="Achtung: Die Kamera hat kaum Bilder geliefert.";
+  $("wr").textContent=w;$("wr").hidden=!w;
+  saved=false;$("aD").textContent="Verwerfen";$("sE").value=trim;
+  buildBlob();$("rv").classList.add("on");
+  syncCam();
 }
 function buildBlob(){
   let parts=chunks;const cut=stopT-trim*1000;
@@ -421,29 +683,73 @@ function buildBlob(){
   const ext=mime.includes("mp4")?"mp4":"webm";
   const d=new Date(),p=n=>String(n).padStart(2,"0");
   const name="Aufnahme_"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+"."+ext;
-  $("inf").textContent=name+" · "+(blob.size/1048576).toFixed(1)+" MB · "+ext.toUpperCase()+" · "+OW+"×"+OH;
+  $("inf").textContent=name+" · "+(blob.size/1048576).toFixed(1)+" MB · "+ext.toUpperCase()+" · "+OW+"×"+OH+" · "+fmt(Math.max(0,st.recSec-trim))+" min";
   $("rv").dataset.name=name;$("rv")._blob=blob;
   $("pl").addEventListener("loadedmetadata",()=>{try{if(isFinite($("pl").duration))$("pl").currentTime=Math.max(0,$("pl").duration-3)}catch(e){}},{once:true});
 }
 $("sE").addEventListener("input",()=>{trim=+$("sE").value;buildBlob()});
-$("aL").addEventListener("click",()=>{const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
+$("aL").addEventListener("click",()=>{const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();
+  saved=true;$("aD").textContent="Neue Aufnahme";$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
 $("aS").addEventListener("click",async()=>{
   const b=$("rv")._blob;if(!b)return;
   const f=new File([b],$("rv").dataset.name,{type:b.type});
   try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else $("inf").textContent="Teilen wird hier nicht unterstützt – bitte Speichern nutzen."}catch(e){}
 });
-$("aD").addEventListener("click",()=>{$("rv").classList.remove("on");$("pl").removeAttribute("src");pos=0;paint();setRun(false);if(S.rec)startCam()});
+$("aD").addEventListener("click",()=>{
+  $("rv").classList.remove("on");try{$("pl").pause()}catch(e){}$("pl").removeAttribute("src");try{$("pl").load()}catch(e){}
+  pos=0;paint();setRun(false);reWake();syncCam();
+});
 
-// Bedienung
+// ---------- Bildausschnitt einstellen ----------
+const HINT="Bild mit einem Finger verschieben, mit zwei Fingern vergrößern.";
+let hintT=0;
+function hint(m){clearTimeout(hintT);$("frh").textContent=m;hintT=setTimeout(()=>{$("frh").textContent=HINT},2500)}
+function showFr(){
+  $("oZ").textContent=Math.round(S.z)+" %";$("oW2").textContent=S.warm?(S.warm>0?"wärmer ":"kühler ")+Math.abs(S.warm)/2:"neutral";
+  const c=evInfo();$("rEv").hidden=!c;if(c)$("oEv").textContent=sgn(S.ev||0);
+}
+function setAdj(on){$("pr").classList.toggle("adj",!!on);$("fr").classList.toggle("on",!!on);if(on){$("frh").textContent=HINT;showFr()}}
+$("bf").addEventListener("click",()=>{if(isRec()||cdStop)return;setAdj(!$("fr").classList.contains("on"))});
+$("frD").addEventListener("click",()=>setAdj(false));
+$("frR").addEventListener("click",()=>{S.z=D.z;S.y=D.y;S.x=D.x;S.warm=0;setDodge();clampS();if(S.ev){S.ev=0;applyEv()}showFr();save()});
+for(const bt of document.querySelectorAll("#fr button[data-k]"))bt.addEventListener("click",()=>{
+  const k=bt.dataset.k,before=S[k];S[k]+=+bt.dataset.d;clampS();
+  if(S[k]===before)hint(k==="z"?(S.z>=300?"Größer geht es nicht.":"Kleiner geht es nicht."):"Kein Spielraum mehr in diese Richtung – erst mit + vergrößern.");
+  showFr();save();
+});
+for(const bt of document.querySelectorAll("#fr button[data-w]"))bt.addEventListener("click",()=>{
+  const before=S.warm;S.warm=Math.max(-20,Math.min(20,(S.warm||0)+(+bt.dataset.w)));
+  if(S.warm===before)hint("Mehr geht in diese Richtung nicht.");
+  setDodge();showFr();save();
+});
+for(const bt of document.querySelectorAll("#fr button[data-ev]"))bt.addEventListener("click",async()=>{
+  const c=evInfo();if(!c)return;const stp=Math.max(c.step||0,1/3);
+  S.ev=Math.max(c.min,Math.min(c.max,Math.round(((S.ev||0)+(+bt.dataset.ev)*stp)*100)/100));
+  await applyEv();showFr();save();
+});
+// Direkt im Bild: ein Finger verschiebt, zwei Finger vergrößern
+const gs=$("gs"),pts=new Map();let g0=null;
+const snap=()=>{const a=[...pts.values()];if(!a.length)return null;
+  const mx=a.reduce((s,p)=>s+p.x,0)/a.length,my=a.reduce((s,p)=>s+p.y,0)/a.length;
+  return{n:a.length,mx,my,d:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0,z:S.z,x:S.x,y:S.y}};
+gs.addEventListener("pointerdown",e=>{try{gs.setPointerCapture(e.pointerId)}catch(x){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});g0=snap();e.preventDefault()});
+gs.addEventListener("pointermove",e=>{
+  if(!pts.has(e.pointerId)||!g0)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const c=snap();if(!c||c.n!==g0.n){g0=c;return}
+  if(c.n>1&&g0.d>20)S.z=Math.max(100,Math.min(300,g0.z*c.d/g0.d));
+  const g=geom();
+  if(g&&DW&&DH){S.x=g0.x+(c.mx-g0.mx)*(g.sw/DW)/(g.vw*.5)*100;S.y=g0.y-(c.my-g0.my)*(g.sh/DH)/(g.vh*.5)*100}
+  clampS();showFr();
+});
+const gEnd=e=>{pts.delete(e.pointerId);g0=snap();clampS();showFr();save()};
+gs.addEventListener("pointerup",gEnd);gs.addEventListener("pointercancel",gEnd);
+
+// ---------- Bedienung ----------
 $("open").addEventListener("click",openPr);
 $("bx").addEventListener("click",closePr);
-$("bf").addEventListener("click",()=>$("fr").classList.toggle("on"));
-const LIM={z:[100,220],y:[-30,30],x:[-30,30]};
-function showFr(){$("oZ").textContent=S.z+" %";$("oY").textContent=(S.y>0?"+":"")+S.y;$("oX").textContent=(S.x>0?"+":"")+S.x}
-for(const bt of document.querySelectorAll("#fr button")){bt.addEventListener("click",()=>{const k=bt.dataset.k,d=+bt.dataset.d;S[k]=Math.max(LIM[k][0],Math.min(LIM[k][1],S[k]+d));showFr();save()})}
-showFr();
 $("rb").addEventListener("click",()=>{
-  if(rec&&rec.state==="recording")stopRec(false);
+  if(cdStop){cdStop();return}
+  if(isRec())stopRec(false);
   else if(!S.rec&&run)setRun(false);
   else if(!S.rec&&pos>0&&pos<maxPos)setRun(true);
   else startRec();
@@ -452,35 +758,75 @@ const speed=d=>{S.wpm=Math.max(80,Math.min(200,S.wpm+d));$("sWpm").value=S.wpm;$
 $("bm").addEventListener("click",()=>speed(-5));
 $("bp").addEventListener("click",()=>speed(5));
 $("bb").addEventListener("click",()=>{pos=Math.max(0,pos-S.fs*1.32*2);paint()});
-
-// Tippen = Pause, Ziehen = von Hand schieben
+// Im Textfeld: Tippen = Pause, Ziehen = von Hand schieben
 let dY=null,moved=0;
-$("ov").addEventListener("pointerdown",e=>{dY=e.clientY;moved=0;$("ov").setPointerCapture(e.pointerId)});
+$("ov").addEventListener("pointerdown",e=>{dY=e.clientY;moved=0;try{$("ov").setPointerCapture(e.pointerId)}catch(x){}});
 $("ov").addEventListener("pointermove",e=>{if(dY===null)return;const dy=e.clientY-dY;dY=e.clientY;moved+=Math.abs(dy);pos=Math.max(0,Math.min(maxPos,pos-dy));paint()});
-$("ov").addEventListener("pointerup",()=>{if(moved<8&&(pos>0||rec))setRun(!run);dY=null});
-$("pa").addEventListener("click",()=>setRun(true));
-
-// Tastatur / Bluetooth-Fernbedienung
+$("ov").addEventListener("pointerup",()=>{if(dY!==null&&moved<8&&(pos>0||rec))setRun(!run);dY=null});
+$("ov").addEventListener("pointercancel",()=>{dY=null});
+$("pa").addEventListener("click",()=>{if(pos<maxPos)setRun(true)});
+// Tastatur und Bluetooth-Fernbedienung
 addEventListener("keydown",e=>{
-  if(!isPr())return;
-  if(e.key===" "||e.key==="Enter"||e.key==="PageDown"){e.preventDefault();if(rec&&rec.state==="recording"&&pos>=maxPos)stopRec(false);else if(pos===0&&!run&&!rec)startRec();else setRun(!run)}
+  if(!isPr()||inRv())return;
+  if(e.key===" "||e.key==="Enter"||e.key==="PageDown"){e.preventDefault();if(cdStop)return;if(isRec()&&pos>=maxPos)stopRec(false);else if(pos===0&&!run&&!rec)startRec();else setRun(!run)}
   else if(e.key==="ArrowUp"){e.preventDefault();speed(5)}
   else if(e.key==="ArrowDown"){e.preventDefault();speed(-5)}
   else if(e.key==="PageUp"||e.key==="ArrowLeft"){e.preventDefault();$("bb").click()}
 });
 addEventListener("resize",()=>{if(isPr())layout()});
-// Mikrofon sofort freigeben, wenn die Seite verlassen wird – sonst blockiert sie andere Apps (z. B. Diktier-Apps)
-document.addEventListener("visibilitychange",async()=>{
+// Beim Verlassen der Seite Kamera und Mikrofon sofort freigeben; bei der Rückkehr neu starten
+document.addEventListener("visibilitychange",()=>{
+  st.vis++;
   if(document.visibilityState==="hidden"){
-    if(rec&&rec.state==="recording")stopRec(false);
-    stopCam();
-  }else if(isPr()){
-    try{wake=await navigator.wakeLock.request("screen")}catch(e){}
-    if(S.rec&&!$("rv").classList.contains("on"))startCam();
-  }
+    if(cdStop)cdStop();
+    // Läuft eine Aufnahme, wird sie erst sauber beendet; danach gibt die Prüfansicht Kamera und Mikrofon frei
+    if(isRec()){stopRec(false);setTimeout(syncCam,1500);return}
+  }else{if(isPr())reWake();else checkUpdate()}
+  syncCam();
 });
-addEventListener("pagehide",()=>{stopCam()});
+addEventListener("pagehide",()=>{closeCam()});
+
+// ---------- Diagnose ----------
+function diagText(){
+  const L=[];
+  L.push("Prompter Version "+BUILD+" · "+new Date().toLocaleString("de-DE"));
+  L.push("Gerät: "+navigator.userAgent.replace(/^Mozilla\/5\.0 /,""));
+  L.push("Fenster: "+innerWidth+"×"+innerHeight+" · Pixelverhältnis "+devicePixelRatio+(document.fullscreenElement?" · Vollbild":""));
+  L.push("Kamera: "+st.camDesc+(st.setDesc?" · gemeldet "+st.setDesc:"")+" · gewünscht "+(S.res==="hi"?"hoch":"Standard"));
+  L.push("Bilder pro Sekunde: Kamera "+(st.camFps==null?"–":st.camFps)+" · gezeichnet "+st.drawFps+" · Anzeige "+st.rafFps+" · Zeichnen "+String(st.avgMs).replace(".",",")+" ms · längste Pause "+st.maxGap+" ms");
+  L.push("Ausschnitt: Größe "+Math.round(S.z)+" % · Kopf "+sgn(S.y)+" · Seite "+sgn(S.x)+" · Ausgabe "+OW+"×"+OH+" · Vorschau gespiegelt: "+(S.mir?"ja":"nein"));
+  L.push("Farbton: "+(S.warm?sgn(S.warm):"neutral"));
+  L.push("Kamera bietet an: "+(st.capDesc||"–")+(st.ev!=null?" · Belichtung "+sgn(st.ev):""));
+  L.push("Ton: "+aInfo+(ac?" · "+ac.sampleRate+" Hz · "+ac.state:"")+(st.ag!=null?" · Verstärkung "+sgn(st.ag)+" dB":"")+(typeof S.ag==="number"?" · gemerkt "+sgn(S.ag)+" dB":""));
+  L.push("Aufnahmeformat: "+(pickMime()||"–"));
+  L.push("Zähler: Kamerastarts "+st.starts+" · Sichtwechsel "+st.vis+" · Kamerapausen "+st.mutes+" · Bildmeldung "+(rvfc?"ja":"nein"));
+  if(st.last)L.push("Letzte Aufnahme: "+st.last);
+  L.push("Fehler: "+(errs.length?errs.join(" | "):"keine"));
+  return L.join("\n");
 }
+$("dx").addEventListener("toggle",()=>{if($("dx").open)$("dxt").textContent=diagText()});
+$("dxc").addEventListener("click",async()=>{const t=diagText();$("dxt").textContent=t;
+  try{await navigator.clipboard.writeText(t);$("dxc").textContent="Kopiert"}catch(e){$("dxc").textContent="Bitte Text markieren und kopieren"}
+  setTimeout(()=>{$("dxc").textContent="Diagnose kopieren"},2500)});
+window.prompterDiagnose=diagText;
+window.prompterStatus=()=>JSON.parse(JSON.stringify({build:BUILD,S,st,cam:!!stream,rec:isRec(),adj:$("fr").classList.contains("on"),dodge,errs,pos,maxPos,run}));
+
+// ---------- Selbstaktualisierung ----------
+// Prüft beim Öffnen, ob online eine neuere Fassung liegt, und lädt sie ohne Umweg über den Zwischenspeicher.
+async function checkUpdate(){
+  if(!/^https?:$/.test(location.protocol))return;
+  try{
+    const r=await fetch(location.pathname+"?u="+Date.now(),{cache:"no-store"});if(!r.ok)return;
+    const m=(await r.text()).match(/const BUILD=(\d+);/);if(!m)return;const n=+m[1];
+    if(!(n>BUILD))return;
+    const go=()=>location.replace(location.pathname+"?v="+n);
+    let tried=0;try{tried=+sessionStorage.getItem("pr.upd")||0}catch(e){}
+    if(tried<n&&!isPr()&&!inRv()&&document.activeElement!==$("t")){try{sessionStorage.setItem("pr.upd",String(n))}catch(e){}go()}
+    else{$("up").hidden=false;$("upb").onclick=go}
+  }catch(e){}
+}
+checkUpdate();
+})();
 </script>
 </body>
 </html>
