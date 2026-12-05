@@ -38,8 +38,8 @@ select{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--li
 /* Prompter */
 #pr{position:fixed;inset:0;background:#000;display:none;overflow:hidden;touch-action:none}
 #pr.on{display:block}
-#cam{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-#cv{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 0}
+#cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#cv{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 0;background:#000}
 #cv.mir{transform:scaleX(-1)}
 #gd{position:absolute;pointer-events:none;display:none}
 #gd.on{display:block}
@@ -199,6 +199,9 @@ let stream=null,mic=null,rec=null,chunks=[],mime="",recT0=0,tmI=0,autoT=0;
 let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="";
 let OW=1080,OH=1920,ac=null,an=null,lvBuf=null,aOut=null;
 const cv=$("cv"),cx=cv.getContext("2d"),vid=$("cam");
+let lastFrame=0;
+function watchFrames(){if(!vid.requestVideoFrameCallback)return;const f=()=>{lastFrame=performance.now();if(stream)vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
+vid.addEventListener("pause",()=>{if(stream)vid.play().catch(()=>{})});
 
 function render(){
   const tx=$("tx");tx.textContent="";
@@ -236,6 +239,8 @@ function paint(){$("tx").style.transform="translateY("+(-pos)+"px)"+(S.tm?" scal
 
 // Kamerabild in festen Ausschnitt zeichnen – genau dieses Bild wird aufgenommen
 function draw(){
+  if(stream&&vid.paused)vid.play().catch(()=>{});
+  if(rec&&rec.state==="recording"&&vid.requestVideoFrameCallback&&lastFrame&&performance.now()-lastFrame>1500){showErr("Das Kamerabild ist stehen geblieben. Bitte Aufnahme beenden und neu starten.")}
   const vw=vid.videoWidth,vh=vid.videoHeight;
   if(!vw||!vh){cx.fillStyle="#000";cx.fillRect(0,0,OW,OH);return}
   const A=OW/OH,z=S.z/100;
@@ -271,6 +276,7 @@ async function startCam(){
     catch(e2){showErr("Kein Zugriff auf Kamera oder Mikrofon ("+(e2.name||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return false}
   }
   vid.srcObject=stream;try{await vid.play()}catch(e){}
+  lastFrame=performance.now();watchFrames();
   await buildAudio();
   listMics();
   return true;
@@ -356,7 +362,7 @@ function stopRec(auto){
   if(rec&&rec.state!=="inactive")rec.stop();
 }
 function showReview(){
-  rec=null;$("sE").value=trim;buildBlob();$("rv").classList.add("on");
+  rec=null;stopCam();$("sE").value=trim;buildBlob();$("rv").classList.add("on");
 }
 function buildBlob(){
   let parts=chunks;const cut=stopT-trim*1000;
@@ -379,7 +385,7 @@ $("aS").addEventListener("click",async()=>{
   const f=new File([b],$("rv").dataset.name,{type:b.type});
   try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else $("inf").textContent="Teilen wird hier nicht unterstützt – bitte Speichern nutzen."}catch(e){}
 });
-$("aD").addEventListener("click",()=>{$("rv").classList.remove("on");$("pl").removeAttribute("src");pos=0;paint();setRun(false)});
+$("aD").addEventListener("click",()=>{$("rv").classList.remove("on");$("pl").removeAttribute("src");pos=0;paint();setRun(false);if(S.rec)startCam()});
 
 // Bedienung
 $("open").addEventListener("click",openPr);
@@ -412,7 +418,17 @@ addEventListener("keydown",e=>{
   else if(e.key==="PageUp"||e.key==="ArrowLeft"){e.preventDefault();$("bb").click()}
 });
 addEventListener("resize",()=>{if(isPr())layout()});
-document.addEventListener("visibilitychange",async()=>{if(document.visibilityState==="visible"&&isPr()){try{wake=await navigator.wakeLock.request("screen")}catch(e){}}});
+// Mikrofon sofort freigeben, wenn die Seite verlassen wird – sonst blockiert sie andere Apps (z. B. Diktier-Apps)
+document.addEventListener("visibilitychange",async()=>{
+  if(document.visibilityState==="hidden"){
+    if(rec&&rec.state==="recording")stopRec(false);
+    stopCam();
+  }else if(isPr()){
+    try{wake=await navigator.wakeLock.request("screen")}catch(e){}
+    if(S.rec&&!$("rv").classList.contains("on"))startCam();
+  }
+});
+addEventListener("pagehide",()=>{stopCam()});
 }
 </script>
 </body>
