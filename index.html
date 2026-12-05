@@ -74,7 +74,7 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 #lv{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 96px);width:110px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
 #lv b{display:block;height:100%;width:100%;background:#5fd38a;transform-origin:0 50%;transform:scaleX(0)}
 #lv b.hot{background:var(--rec)}
-#dg{position:absolute;left:12px;right:96px;bottom:calc(env(safe-area-inset-bottom) + 110px);font-size:12px;line-height:1.3;color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000;pointer-events:none}
+#dg{position:absolute;left:12px;right:96px;bottom:calc(env(safe-area-inset-bottom) + 102px);padding:8px 0;font-size:12px;line-height:1.3;color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000}
 #pr.recg #dg{display:none}
 #tm{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 90px);font-size:14px;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.55);display:none;font-variant-numeric:tabular-nums}
 #tm.on{display:block}#tm::before{content:"● ";color:var(--rec)}
@@ -97,9 +97,9 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
 .f2 .pri{background:var(--acc)}
 
 /* Prüfen */
-#rv{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:10px}
+#rv{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:10px}
 #rv.on{display:flex}
-#pl{flex:1;width:100%;border-radius:12px;background:#000;object-fit:contain}
+#pl{flex:1 1 0;min-height:120px;height:0;width:100%;border-radius:12px;background:#000;object-fit:contain}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:50px;border:0;border-radius:12px;background:var(--panel);font-weight:700}
 .acts .pri{background:var(--acc)}
@@ -139,7 +139,7 @@ summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
     <div class="r2"><label for="sMic">Mikrofon</label><select id="sMic"><option value="">Standard</option></select></div>
     <label class="tg"><input type="checkbox" id="cHall"> Klang aufbereiten und Raumhall dämpfen (empfohlen)</label>
     <label class="tg"><input type="checkbox" id="cNs"> Störgeräusche dämpfen (nur bei lauter Umgebung)</label>
-    <label class="tg"><input type="checkbox" id="cDg"> Statuszeile im Prompter anzeigen</label>
+    <label class="tg"><input type="checkbox" id="cDg"> Statuszeile im Prompter anzeigen (Antippen kopiert die Diagnose)</label>
   </section>
   <p class="hint" style="margin-top:8px">Bildausschnitt und Farbton stellst du im Prompter über ▣ ein: Bild mit dem Finger verschieben, mit zwei Fingern vergrößern. So, wie du dich siehst, wird aufgenommen.</p>
   <details id="dx"><summary>Diagnose</summary><pre id="dxt"></pre><button id="dxc" class="sm">Diagnose kopieren</button></details>
@@ -302,9 +302,12 @@ registerProcessor("vox",Vox);
 <script>
 (()=>{
 "use strict";
-const BUILD=7;
+const BUILD=8;
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Wartet höchstens ms auf einen Vorgang: true = erledigt, false = fehlgeschlagen, null = Zeit abgelaufen.
+// So kann kein hängender Gerätevorgang (Wiedergabe, Ton, Kamera) die Bedienung blockieren.
+const within=(p,ms)=>Promise.race([Promise.resolve(p).then(()=>true,()=>false),sleep(ms).then(()=>null)]);
 const errs=[];
 function logErr(e){let m;try{m=e&&e.name&&e.message?e.name+": "+e.message:String((e&&e.message)||e)}catch(x){m="Fehler"}
   if(errs.length&&errs[errs.length-1].slice(9)===m)return;errs.push(new Date().toTimeString().slice(0,8)+" "+m);if(errs.length>8)errs.shift()}
@@ -340,8 +343,10 @@ let pos=0,run=false,lastT=0,pxs=0,maxPos=0,readY=0,raf=0,wake=null,blobUrl="",st
 let OW=1080,OH=1920,DW=0,DH=0,DL=0;
 let ac=null,an=null,lvBuf=null,aOut=null,wk=null,wkUrl="",aInfo="aus",agSeen=null,lvHot=false;
 const cv=$("cv"),vid=$("cam"),cx=cv.getContext("2d"),lvB=$("lv").firstElementChild;
-const st={t0:0,lastTick:0,cam:0,draw:0,raf:0,drawMs:0,gap:0,camFps:null,drawFps:0,rafFps:0,avgMs:0,maxGap:0,starts:0,vis:0,mutes:0,
-  camDesc:"aus",setDesc:"",capDesc:"",recCam:0,recN:0,recGap:0,recSec:0,aPk:0,ag:null,lim:0,ev:null,last:""};
+const st={t0:0,camT:0,lastTick:0,cam:0,cb:0,draw:0,raf:0,drawMs:0,gap:0,j50:0,fg:0,camFps:null,inFps:null,cbFps:null,drawFps:0,rafFps:0,avgMs:0,maxGap:0,starts:0,vis:0,mutes:0,ctx:0,
+  camDesc:"aus",setDesc:"",capDesc:"",capMax:"",takt:"",aud:"",recCam:0,recDraw:0,recT:0,recGap:0,recSec:0,aPk:0,ag:null,lim:0,ev:null,last:""};
+// Messwerte über die ganze Sitzung (für die Diagnose)
+const ses={n:0,cam:0,camN:0,camMin:null,draw:0,raf:0,ms:0,gaps:0,gapMax:0,j50:0,fgN:0,fgMax:0};
 
 // ---------- Einstellungen verbinden ----------
 $("ver").textContent=BUILD;
@@ -438,11 +443,14 @@ function setDodge(){
 setDodge();
 
 // ---------- Bildtakt ----------
-// Gezeichnet wird einmal je neuem Kamerabild. Meldet der Browser keine Kamerabilder, wird nach Zeit gezeichnet.
+// Gezeichnet wird einmal je neuem Kamerabild. Meldet der Browser keine oder zu wenige Kamerabilder,
+// wird im festen Takt gezeichnet (rund 30-mal je Sekunde) – so wie in der Fassung, die auf dem Handy nachweislich flüssig lief.
 const rvfc=!!HTMLVideoElement.prototype.requestVideoFrameCallback;
-let vfc=0,fresh=false,lastFrame=0,lastDraw=0,presented=0;
+let vfc=0,fresh=false,force=false,lastFrame=0,lastDraw=0,lastLv=0,presented=0,vfOff=false,vfBad=0,totPrev=null,dgHold=0;
 function onVF(now,md){
-  vfc=0;fresh=true;lastFrame=performance.now();
+  const t=performance.now();
+  if(lastFrame){const d=t-lastFrame;if(d>st.fg)st.fg=d}
+  vfc=0;fresh=true;lastFrame=t;st.cb++;
   if(md&&md.presentedFrames){st.cam+=presented?Math.max(1,md.presentedFrames-presented):1;presented=md.presentedFrames}else st.cam++;
   if(stream)vfc=vid.requestVideoFrameCallback(onVF);
 }
@@ -460,40 +468,59 @@ function level(){
 }
 function step(t){
   const now=performance.now();
-  if(st.lastTick){const g=now-st.lastTick;if(g>st.gap)st.gap=g}
+  if(st.lastTick){const g=now-st.lastTick;if(g>st.gap)st.gap=g;if(g>50)st.j50++}
   st.lastTick=now;st.raf++;
   if(run){const dt=lastT?(t-lastT)/1000:0;pos=Math.min(maxPos,pos+pxs*dt);paint();
     if(pos>=maxPos){setRun(false);if(isRec()&&S.as&&!autoT){autoT=setTimeout(()=>stopRec(true),2000);const pa=$("pa");pa.textContent="Aufnahme endet von selbst – bitte noch in die Kamera schauen";pa.style.display="block"}}}
   lastT=t;
   if(!isPr())return;
   if(stream){
-    const byFrame=rvfc&&now-lastFrame<250;
-    if(byFrame?fresh:now-lastDraw>=30){fresh=false;const a=performance.now();draw();st.drawMs+=performance.now()-a;st.draw++;lastDraw=now}
+    const byFrame=rvfc&&!vfOff&&now-lastFrame<250;
+    if(force||(byFrame?fresh:now-lastDraw>=30)){fresh=false;force=false;const a=performance.now();draw();st.drawMs+=performance.now()-a;st.draw++;lastDraw=now}
   }
-  level();
+  if(now-lastLv>=50){lastLv=now;level()}
   if(now-st.t0>=1000)second(now);
 }
 function tick(t){try{step(t)}catch(e){logErr(e)}raf=requestAnimationFrame(tick)}
 function second(now){
   const dt=(now-st.t0)/1000||1;
-  st.camFps=rvfc&&stream?Math.round(st.cam/dt):null;st.drawFps=Math.round(st.draw/dt);st.rafFps=Math.round(st.raf/dt);
+  // Kamerabilder je Sekunde aus zwei unabhängigen Quellen: Bildzähler des Videoelements und Bildmeldungen des Browsers
+  let inF=null;
+  if(stream){try{const q=vid.getVideoPlaybackQuality?vid.getVideoPlaybackQuality():null,tot=q?q.totalVideoFrames:0;
+    if(tot>0){if(totPrev!=null&&tot>=totPrev)inF=(tot-totPrev)/dt;totPrev=tot}}catch(e){}}
+  const prF=rvfc&&stream?st.cam/dt:null,cbF=st.cb/dt;
+  const src=!stream?null:inF!=null&&prF!=null?Math.max(inF,prF):inF!=null?inF:prF;
+  st.camFps=src==null?null:Math.round(src);st.inFps=inF==null?null:Math.round(inF);st.cbFps=rvfc&&stream?Math.round(cbF):null;
+  st.drawFps=Math.round(st.draw/dt);st.rafFps=Math.round(st.raf/dt);
   st.avgMs=st.draw?Math.round(st.drawMs/st.draw*10)/10:0;st.maxGap=Math.round(st.gap);
-  if(isRec()){st.recCam+=st.cam;st.recN++;if(st.gap>st.recGap)st.recGap=st.gap}
-  st.cam=st.draw=st.raf=0;st.drawMs=0;st.gap=0;st.t0=now;
+  const settled=!!stream&&now-st.camT>3000&&document.visibilityState==="visible";
+  // Selbstkontrolle: Meldet der Browser deutlich weniger Bilder, als die Kamera liefert, wird im festen Takt gezeichnet
+  if(settled&&rvfc&&!vfOff&&src!=null){if(src>=10&&cbF<src*.8-1){if(++vfBad>=3)vfOff=true}else vfBad=0}
+  if(stream)st.takt=rvfc&&!vfOff?"je Kamerabild":"fester Takt"+(vfOff?" (Bildmeldungen des Browsers unvollständig)":"");
+  if(settled){
+    ses.n++;if(src!=null){ses.cam+=src;ses.camN++;if(ses.camMin==null||src<ses.camMin)ses.camMin=src}
+    ses.draw+=st.draw/dt;ses.raf+=st.raf/dt;ses.ms+=st.avgMs;ses.j50+=st.j50;
+    if(st.gap>150)ses.gaps++;if(st.gap>ses.gapMax)ses.gapMax=st.gap;
+    if(st.fg>120)ses.fgN++;if(st.fg>ses.fgMax)ses.fgMax=st.fg;
+  }
+  if(isRec()){st.recCam+=(src||0)*dt;st.recDraw+=st.draw;st.recT+=dt;if(st.gap>st.recGap)st.recGap=st.gap}
+  st.cam=st.cb=st.draw=st.raf=st.j50=0;st.drawMs=0;st.gap=0;st.fg=0;st.t0=now;
   if(stream){
     if(vid.videoWidth)st.camDesc=vid.videoWidth+"×"+vid.videoHeight;
-    if(isRec()&&rvfc&&lastFrame&&now-lastFrame>1500)showErr("Das Kamerabild ist stehen geblieben. Bitte die Aufnahme beenden und neu starten.");
+    const alive=(inF!=null&&inF>0)||(rvfc&&!!lastFrame&&now-lastFrame<=1500),canTell=inF!=null||(rvfc&&!!lastFrame);
+    if(isRec()&&canTell&&!alive&&now-st.camT>3000)showErr("Das Kamerabild ist stehen geblieben. Bitte die Aufnahme beenden und neu starten.");
   }
   showDiag();
 }
 function showDiag(){
-  if(!S.dg)return;
+  if(!S.dg||performance.now()<dgHold)return;
   let s="V"+BUILD;
   if(S.rec){
     s+=" · "+(stream&&vid.videoWidth?st.camDesc:"Kamera startet …");
     if(st.camFps!=null&&stream)s+=" · "+st.camFps+" Bilder/s";
     if(st.camFps!=null&&stream&&st.camFps>3&&st.camFps<21)s+=" · wenig Licht";
-    if(st.maxGap>150)s+=" · Aussetzer "+st.maxGap+" ms";
+    if(vfOff&&stream)s+=" · fester Takt";
+    if(st.maxGap>150&&performance.now()-st.camT>4000)s+=" · Aussetzer "+st.maxGap+" ms";
   }
   if(errs.length)s+=" · Fehler (siehe Diagnose)";
   $("dg").textContent=s;
@@ -502,8 +529,14 @@ function showDiag(){
 // ---------- Kamera und Mikrofon ----------
 // Die Kamera läuft nur, solange der Prompter sichtbar ist. Sonst sind Kamera und Mikrofon frei für andere Apps.
 const wantCam=()=>isPr()&&S.rec&&document.visibilityState==="visible"&&!inRv();
-let camP=Promise.resolve();
-function syncCam(){camP=camP.then(async()=>{const w=wantCam();if(w&&!stream)await openCam();else if(!w&&stream)closeCam()}).catch(logErr);return camP}
+let camP=Promise.resolve(),camWd=0;
+function syncCam(){
+  camP=camP.then(async()=>{const w=wantCam();if(w&&!stream)await openCam();else if(!w&&stream)closeCam()}).catch(logErr);
+  // Startet die Kamera nicht innerhalb von 8 s, gibt es einen Hinweis statt eines stummen schwarzen Bildes
+  clearTimeout(camWd);
+  if(wantCam()&&!stream)camWd=setTimeout(()=>{if(wantCam()&&!stream&&$("er").style.display!=="block")showErr("Die Kamera startet nicht. Falls Chrome nach der Erlaubnis für Kamera und Mikrofon fragt, bitte zulassen – sonst die Seite neu laden.")},8000);
+  return camP;
+}
 function showErr(m){const e=$("er");e.textContent=m;e.style.display="block"}
 function hideErr(){$("er").style.display="none"}
 async function openCam(){
@@ -520,23 +553,31 @@ async function openCam(){
   }
   if(!s){logErr(err);showErr("Kein Zugriff auf Kamera oder Mikrofon ("+((err&&err.name)||"Fehler")+"). In Chrome links neben der Adresse auf das Symbol tippen und Kamera und Mikrofon erlauben.");return}
   if(!wantCam()){s.getTracks().forEach(t=>t.stop());return}
-  stream=s;track=s.getVideoTracks()[0]||null;st.starts++;
+  stream=s;track=s.getVideoTracks()[0]||null;st.starts++;st.camT=performance.now();hideErr();
   try{caps=track&&track.getCapabilities?track.getCapabilities():{}}catch(e){caps={}}
   if(track){
     track.addEventListener("ended",()=>{if(track&&stream===s){logErr("Kamera vom Gerät beendet");lost()}});
     track.addEventListener("mute",()=>{st.mutes++});
   }
-  vid.srcObject=s;try{await vid.play()}catch(e){logErr(e)}
-  presented=0;fresh=false;lastFrame=0;lastDraw=0;armVF();
+  presented=0;fresh=false;lastFrame=0;lastDraw=0;vfOff=false;vfBad=0;totPrev=null;
+  vid.srcObject=s;
+  {const p=vid.play();if(p&&p.then){p.catch(e=>{if(stream===s&&!(e&&e.name==="AbortError"))logErr(e)});await within(p,1500)}}
+  if(stream!==s)return;
+  armVF();
   try{const g=track.getSettings();st.setDesc=(g.width||"?")+"×"+(g.height||"?")+(g.frameRate?" @"+Math.round(g.frameRate*10)/10:"")}catch(e){st.setDesc=""}
-  st.capDesc=["zoom","exposureCompensation","colorTemperature","whiteBalanceMode","exposureMode","focusMode","pointsOfInterest"].filter(k=>caps&&caps[k]!=null).join(", ");
+  const rng=o=>Array.isArray(o)?o.join("/"):o&&typeof o.max==="number"?Math.round(o.min*100)/100+"–"+Math.round(o.max*100)/100:"";
+  st.capDesc=[["zoom","Zoom"],["exposureCompensation","Belichtungskorrektur"],["exposureMode","Belichtungsart"],["exposureTime","Belichtungszeit"],["iso","ISO"],["whiteBalanceMode","Weißabgleich"],["colorTemperature","Farbtemperatur"],["focusMode","Fokus"]]
+    .filter(([k])=>caps&&caps[k]!=null).map(([k,n])=>(n+" "+rng(caps[k])).trim()).join(" · ");
+  st.capMax=caps&&caps.width&&caps.height&&caps.width.max?caps.width.max+"×"+caps.height.max+(caps.frameRate&&caps.frameRate.max?" @"+Math.round(caps.frameRate.max):""):"";
   if(S.ev)applyEv();
   showFr();
   await buildAudio();
   listMics();
 }
+function audDesc(){return aInfo+(ac?" · "+ac.sampleRate+" Hz · "+ac.state:"")+(st.ag!=null?" · Verstärkung "+sgn(st.ag)+" dB":"")}
 function closeCam(){
   disarmVF();
+  if(stream)st.aud=audDesc();
   if(agSeen!=null){S.ag=Math.round(agSeen*10)/10;save()}
   if(stream)stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
   stream=null;track=null;caps={};vid.srcObject=null;
@@ -548,7 +589,8 @@ function closeCam(){
 }
 function lost(){
   if(isRec())stopRec(false);
-  closeCam();showErr("Die Kamera wurde unterbrochen. Sie wird neu gestartet.");
+  showErr("Die Kamera wurde unterbrochen. Sie wird neu gestartet.");
+  camP=camP.then(()=>{if(stream)closeCam()}).catch(logErr);
   setTimeout(()=>{hideErr();syncCam()},800);
 }
 // Belichtung über die Kamera selbst (nur wenn das Gerät es anbietet)
@@ -563,29 +605,34 @@ async function applyEv(){
 async function buildAudio(){
   aOut=null;an=null;wk=null;agSeen=null;st.ag=null;st.lim=0;
   const at=stream&&stream.getAudioTracks()[0];if(!at){aInfo="kein Mikrofon";return}
+  let c=null;
   try{
-    ac=new (window.AudioContext||window.webkitAudioContext)();
-    try{await ac.resume()}catch(e){}
-    const src=ac.createMediaStreamSource(new MediaStream([at]));
-    an=ac.createAnalyser();an.fftSize=1024;lvBuf=new Float32Array(an.fftSize);
-    const dst=ac.createMediaStreamDestination();let node=null;
+    c=ac=new (window.AudioContext||window.webkitAudioContext)();
+    await within(c.resume(),700);
+    if(ac!==c)return;
+    const src=c.createMediaStreamSource(new MediaStream([at]));
+    const A=c.createAnalyser();A.fftSize=1024;lvBuf=new Float32Array(A.fftSize);
+    const dst=c.createMediaStreamDestination();let node=null;
     try{
       if(!wkUrl)wkUrl=URL.createObjectURL(new Blob([$("vox").textContent],{type:"application/javascript"}));
-      await ac.audioWorklet.addModule(wkUrl);
+      if((await within(c.audioWorklet.addModule(wkUrl),4000))!==true)throw new Error("Tonaufbereitung konnte nicht geladen werden");
+      if(ac!==c)return;
       const opt={fx:!!S.hall};if(typeof S.ag==="number")opt.startDb=S.ag;
-      wk=new AudioWorkletNode(ac,"vox",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit",processorOptions:opt});
-      wk.port.onmessage=e=>{const d=e.data;if(d&&typeof d.g==="number"){st.ag=d.g;st.lim=d.lim;if(d.ok)agSeen=d.g}};
-      wk.onprocessorerror=()=>logErr("Tonaufbereitung ausgefallen");
-      src.connect(wk);node=wk;aInfo=S.hall?"aufbereitet":"nur Lautstärke";
+      const w=new AudioWorkletNode(c,"vox",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit",processorOptions:opt});
+      w.port.onmessage=e=>{const d=e.data;if(d&&typeof d.g==="number"){st.ag=d.g;st.lim=d.lim;if(d.ok)agSeen=d.g}};
+      w.onprocessorerror=()=>logErr("Tonaufbereitung ausgefallen");
+      src.connect(w);node=w;wk=w;aInfo=S.hall?"aufbereitet":"nur Lautstärke";
     }catch(e){
+      if(ac!==c)return;
       logErr(e);
-      const gn=ac.createGain();gn.gain.value=10;
-      const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.12;
-      src.connect(gn);gn.connect(lim);node=lim;aInfo="einfach verstärkt";
+      const gn=c.createGain();gn.gain.value=10;
+      const lim=c.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.12;
+      const post=c.createGain();post.gain.value=.7;
+      src.connect(gn);gn.connect(lim);lim.connect(post);node=post;aInfo="einfach verstärkt";
     }
-    node.connect(an);node.connect(dst);
+    node.connect(A);node.connect(dst);an=A;
     aOut=dst.stream.getAudioTracks()[0]||null;
-  }catch(e){logErr(e);an=null;aOut=null;aInfo="unbearbeitet"}
+  }catch(e){if(!c||ac===c){logErr(e);an=null;aOut=null;aInfo="unbearbeitet"}}
 }
 
 // ---------- Prompter öffnen und schließen ----------
@@ -626,16 +673,17 @@ function pickMime(){
 }
 async function startRec(){
   if(starting)return;starting=true;
+  try{if(ac&&ac.state!=="running")ac.resume().catch(()=>{})}catch(e){}
   try{
     setAdj(false);hideErr();
     if(!S.rec){pos=0;paint();if(await countdown())setRun(true);return}
-    await syncCam();
-    if(!stream){if($("er").style.display!=="block")showErr("Die Kamera ist noch nicht bereit. Bitte kurz warten und erneut starten.");return}
+    await within(syncCam(),6000);
+    if(!stream||!vid.videoWidth){if($("er").style.display!=="block")showErr("Die Kamera ist noch nicht bereit. Bitte kurz warten und erneut starten.");return}
     const m=pickMime();if(m===null){showErr("Die Aufnahme wird von diesem Browser nicht unterstützt.");return}
     pos=0;paint();
     if(!(await countdown()))return;
     if(!stream||!isPr())return;
-    try{if(ac&&ac.state!=="running")await ac.resume()}catch(e){}
+    try{if(ac&&ac.state!=="running")await within(ac.resume(),700)}catch(e){}
     const at=(aOut&&ac&&ac.state==="running")?aOut:stream.getAudioTracks()[0];
     cap=cv.captureStream();
     const out=new MediaStream([...cap.getVideoTracks(),...(at?[at]:[])]);
@@ -645,7 +693,7 @@ async function startRec(){
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push({t:performance.now(),d:e.data})};
     rec.onerror=e=>{logErr((e&&e.error)||"Aufnahmefehler");showErr("Die Aufnahme wurde vom Gerät abgebrochen.")};
     rec.onstop=showReview;
-    st.recCam=0;st.recN=0;st.recGap=0;st.aPk=0;
+    st.recCam=0;st.recDraw=0;st.recT=0;st.recGap=0;st.aPk=0;
     rec.start(250);recT0=performance.now();
     $("pr").classList.add("recg");
     $("tm").textContent="0:00";$("tm").classList.add("on");tmI=setInterval(()=>{$("tm").textContent=fmt((performance.now()-recT0)/1000)},500);
@@ -665,9 +713,9 @@ function stopRec(auto){
 }
 function showReview(){
   rec=null;try{cap&&cap.getTracks().forEach(t=>t.stop())}catch(e){}cap=null;
-  const fps=rvfc&&st.recN?Math.round(st.recCam/st.recN):null,quiet=st.aPk<.003;
-  st.last=fmt(st.recSec)+" min"+(fps!=null?" · "+fps+" Bilder/s":"")+" · Ton "+(quiet?"fehlt":"vorhanden")+" · längste Pause "+Math.round(st.recGap)+" ms";
-  let w="";if(quiet)w="Achtung: Es wurde kein Ton aufgenommen. Bitte Mikrofon prüfen.";else if(fps!=null&&st.recN>2&&fps<8)w="Achtung: Die Kamera hat kaum Bilder geliefert.";
+  const fps=st.recT>0&&st.recCam>0?Math.round(st.recCam/st.recT):null,dfps=st.recT>0?Math.round(st.recDraw/st.recT):null,quiet=st.aPk<.003;
+  st.last=fmt(st.recSec)+" min"+(fps!=null?" · Kamera "+fps+" Bilder/s":"")+(dfps!=null?" · aufgezeichnet "+dfps+" Bilder/s":"")+" · Ton "+(quiet?"fehlt":"vorhanden")+" · längste Pause "+Math.round(st.recGap)+" ms";
+  let w="";if(quiet)w="Achtung: Es wurde kein Ton aufgenommen. Bitte Mikrofon prüfen.";else if(st.recT>2&&(fps!=null?fps<8:dfps!=null&&dfps<8))w="Achtung: Die Kamera hat kaum Bilder geliefert.";
   $("wr").textContent=w;$("wr").hidden=!w;
   saved=false;$("aD").textContent="Verwerfen";$("sE").value=trim;
   buildBlob();$("rv").classList.add("on");
@@ -688,8 +736,8 @@ function buildBlob(){
   $("pl").addEventListener("loadedmetadata",()=>{try{if(isFinite($("pl").duration))$("pl").currentTime=Math.max(0,$("pl").duration-3)}catch(e){}},{once:true});
 }
 $("sE").addEventListener("input",()=>{trim=+$("sE").value;buildBlob()});
-$("aL").addEventListener("click",()=>{const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();
-  saved=true;$("aD").textContent="Neue Aufnahme";$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
+$("aL").addEventListener("click",()=>{saved=true;const a=document.createElement("a");a.href=blobUrl;a.download=$("rv").dataset.name;document.body.appendChild(a);a.click();a.remove();
+  $("aD").textContent="Neue Aufnahme";$("inf").textContent="Gespeichert unter Downloads: "+$("rv").dataset.name});
 $("aS").addEventListener("click",async()=>{
   const b=$("rv")._blob;if(!b)return;
   const f=new File([b],$("rv").dataset.name,{type:b.type});
@@ -711,16 +759,17 @@ function showFr(){
 function setAdj(on){$("pr").classList.toggle("adj",!!on);$("fr").classList.toggle("on",!!on);if(on){$("frh").textContent=HINT;showFr()}}
 $("bf").addEventListener("click",()=>{if(isRec()||cdStop)return;setAdj(!$("fr").classList.contains("on"))});
 $("frD").addEventListener("click",()=>setAdj(false));
-$("frR").addEventListener("click",()=>{S.z=D.z;S.y=D.y;S.x=D.x;S.warm=0;setDodge();clampS();if(S.ev){S.ev=0;applyEv()}showFr();save()});
+$("frR").addEventListener("click",()=>{S.z=D.z;S.y=D.y;S.x=D.x;S.warm=0;setDodge();clampS();force=true;if(S.ev){S.ev=0;applyEv()}showFr();hint("Zurückgesetzt: Größe "+Math.round(S.z)+" % · Kopf "+sgn(S.y)+" · Seite "+sgn(S.x));save()});
 for(const bt of document.querySelectorAll("#fr button[data-k]"))bt.addEventListener("click",()=>{
-  const k=bt.dataset.k,before=S[k];S[k]+=+bt.dataset.d;clampS();
+  const k=bt.dataset.k,before=S[k];S[k]+=+bt.dataset.d;clampS();force=true;
   if(S[k]===before)hint(k==="z"?(S.z>=300?"Größer geht es nicht.":"Kleiner geht es nicht."):"Kein Spielraum mehr in diese Richtung – erst mit + vergrößern.");
+  else hint("Größe "+Math.round(S.z)+" % · Kopf "+sgn(S.y)+" · Seite "+sgn(S.x));
   showFr();save();
 });
 for(const bt of document.querySelectorAll("#fr button[data-w]"))bt.addEventListener("click",()=>{
   const before=S.warm;S.warm=Math.max(-20,Math.min(20,(S.warm||0)+(+bt.dataset.w)));
   if(S.warm===before)hint("Mehr geht in diese Richtung nicht.");
-  setDodge();showFr();save();
+  setDodge();force=true;showFr();save();
 });
 for(const bt of document.querySelectorAll("#fr button[data-ev]"))bt.addEventListener("click",async()=>{
   const c=evInfo();if(!c)return;const stp=Math.max(c.step||0,1/3);
@@ -739,10 +788,13 @@ gs.addEventListener("pointermove",e=>{
   if(c.n>1&&g0.d>20)S.z=Math.max(100,Math.min(300,g0.z*c.d/g0.d));
   const g=geom();
   if(g&&DW&&DH){S.x=g0.x+(c.mx-g0.mx)*(g.sw/DW)/(g.vw*.5)*100;S.y=g0.y-(c.my-g0.my)*(g.sh/DH)/(g.vh*.5)*100}
-  clampS();showFr();
+  clampS();force=true;showFr();
 });
 const gEnd=e=>{pts.delete(e.pointerId);g0=snap();clampS();showFr();save()};
 gs.addEventListener("pointerup",gEnd);gs.addEventListener("pointercancel",gEnd);
+// Setzt das Gerät die Zeichenfläche zurück (etwa nach einem App-Wechsel), wird gezählt und sofort neu gezeichnet
+cv.addEventListener("contextlost",()=>{st.ctx++});
+cv.addEventListener("contextrestored",()=>{force=true});
 
 // ---------- Bedienung ----------
 $("open").addEventListener("click",openPr);
@@ -785,19 +837,25 @@ document.addEventListener("visibilitychange",()=>{
   syncCam();
 });
 addEventListener("pagehide",()=>{closeCam()});
+addEventListener("beforeunload",e=>{if(isRec()||(inRv()&&!saved)){e.preventDefault();e.returnValue=""}});
 
 // ---------- Diagnose ----------
 function diagText(){
-  const L=[];
+  const L=[],n=v=>v==null||!isFinite(v)?"–":String(Math.round(v*10)/10).replace(".",",");
   L.push("Prompter Version "+BUILD+" · "+new Date().toLocaleString("de-DE"));
   L.push("Gerät: "+navigator.userAgent.replace(/^Mozilla\/5\.0 /,""));
   L.push("Fenster: "+innerWidth+"×"+innerHeight+" · Pixelverhältnis "+devicePixelRatio+(document.fullscreenElement?" · Vollbild":""));
-  L.push("Kamera: "+st.camDesc+(st.setDesc?" · gemeldet "+st.setDesc:"")+" · gewünscht "+(S.res==="hi"?"hoch":"Standard"));
-  L.push("Bilder pro Sekunde: Kamera "+(st.camFps==null?"–":st.camFps)+" · gezeichnet "+st.drawFps+" · Anzeige "+st.rafFps+" · Zeichnen "+String(st.avgMs).replace(".",",")+" ms · längste Pause "+st.maxGap+" ms");
+  L.push("Kamera: "+st.camDesc+(st.setDesc?" · gemeldet "+st.setDesc:"")+" · gewünscht "+(S.res==="hi"?"hoch":"Standard")+(st.capMax?" · möglich bis "+st.capMax:""));
+  if(stream)L.push("Jetzt je Sekunde: Kamera "+n(st.camFps)+" (Zähler "+n(st.inFps)+", Bildmeldungen "+n(st.cbFps)+") · gezeichnet "+st.drawFps+" · Anzeige "+st.rafFps+" · Zeichnen "+n(st.avgMs)+" ms · längste Pause "+st.maxGap+" ms");
+  L.push(ses.n?"Messung über "+ses.n+" s: Kamera Ø "+n(ses.camN?ses.cam/ses.camN:null)+" Bilder/s (kleinster Wert "+n(ses.camMin)+") · gezeichnet Ø "+n(ses.draw/ses.n)+" · Anzeige Ø "+n(ses.raf/ses.n)+" · Zeichnen Ø "+n(ses.ms/ses.n)+" ms"
+    :"Messung: noch keine (den Prompter mit Kamera mindestens 5 s offen lassen)");
+  if(ses.n)L.push("Unterbrechungen: über 50 ms "+ses.j50+"-mal · Sekunden mit Aussetzer über 150 ms: "+ses.gaps+" (längster "+Math.round(ses.gapMax)+" ms) · Sekunden mit Lücke im Kamerabild über 120 ms: "+ses.fgN+" (längste "+Math.round(ses.fgMax)+" ms)");
+  L.push("Bildtakt: "+(st.takt||"–")+" · Zeichenfläche zurückgesetzt: "+st.ctx+"-mal");
   L.push("Ausschnitt: Größe "+Math.round(S.z)+" % · Kopf "+sgn(S.y)+" · Seite "+sgn(S.x)+" · Ausgabe "+OW+"×"+OH+" · Vorschau gespiegelt: "+(S.mir?"ja":"nein"));
   L.push("Farbton: "+(S.warm?sgn(S.warm):"neutral"));
-  L.push("Kamera bietet an: "+(st.capDesc||"–")+(st.ev!=null?" · Belichtung "+sgn(st.ev):""));
-  L.push("Ton: "+aInfo+(ac?" · "+ac.sampleRate+" Hz · "+ac.state:"")+(st.ag!=null?" · Verstärkung "+sgn(st.ag)+" dB":"")+(typeof S.ag==="number"?" · gemerkt "+sgn(S.ag)+" dB":""));
+  L.push("Kamera bietet an: "+(st.capDesc||"–")+(st.ev!=null?" · Belichtung eingestellt "+sgn(st.ev):""));
+  try{const t=track&&track.stats;if(t&&typeof t.totalFrames==="number")L.push("Kamerastatistik: geliefert "+t.deliveredFrames+" · verworfen "+t.discardedFrames+" · gesamt "+t.totalFrames)}catch(e){}
+  L.push("Ton: "+(stream?audDesc():(st.aud||"aus"))+(typeof S.ag==="number"?" · gemerkt "+sgn(S.ag)+" dB":""));
   L.push("Aufnahmeformat: "+(pickMime()||"–"));
   L.push("Zähler: Kamerastarts "+st.starts+" · Sichtwechsel "+st.vis+" · Kamerapausen "+st.mutes+" · Bildmeldung "+(rvfc?"ja":"nein"));
   if(st.last)L.push("Letzte Aufnahme: "+st.last);
@@ -808,8 +866,15 @@ $("dx").addEventListener("toggle",()=>{if($("dx").open)$("dxt").textContent=diag
 $("dxc").addEventListener("click",async()=>{const t=diagText();$("dxt").textContent=t;
   try{await navigator.clipboard.writeText(t);$("dxc").textContent="Kopiert"}catch(e){$("dxc").textContent="Bitte Text markieren und kopieren"}
   setTimeout(()=>{$("dxc").textContent="Diagnose kopieren"},2500)});
+// Antippen der Statuszeile im Prompter kopiert die Diagnose mit den Werten dieses Augenblicks
+$("dg").addEventListener("click",async()=>{
+  const t=diagText();let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  dgHold=performance.now()+3000;$("dg").textContent=ok?"Diagnose kopiert – bitte im Chat einfügen":"Kopieren nicht möglich – bitte ein Bildschirmfoto senden";
+  setTimeout(showDiag,3100);
+});
 window.prompterDiagnose=diagText;
-window.prompterStatus=()=>JSON.parse(JSON.stringify({build:BUILD,S,st,cam:!!stream,rec:isRec(),adj:$("fr").classList.contains("on"),dodge,errs,pos,maxPos,run}));
+window.prompterStatus=()=>JSON.parse(JSON.stringify({build:BUILD,S,st,ses,vfOff,cam:!!stream,rec:isRec(),adj:$("fr").classList.contains("on"),dodge,errs,pos,maxPos,run}));
 
 // ---------- Selbstaktualisierung ----------
 // Prüft beim Öffnen, ob online eine neuere Fassung liegt, und lädt sie ohne Umweg über den Zwischenspeicher.
