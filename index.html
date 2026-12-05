@@ -123,6 +123,11 @@ const D={wpm:130,fs:34,w:80,h:42,top:5,rec:true,mir:true,tm:false};
 let S=Object.assign({},D);
 try{Object.assign(S,JSON.parse(localStorage.getItem("pr.s")||"{}"))}catch(e){}
 let text=SAMPLE;try{const v=localStorage.getItem("pr.t");if(v!==null)text=v}catch(e){}
+// Text per Link übernehmen: …/prompter/#t=<URL-kodierter Text> (der Teil nach # wird nie an einen Server gesendet)
+if(location.hash.startsWith("#t=")){
+  try{text=decodeURIComponent(location.hash.slice(3).replace(/\+/g,"%20"));localStorage.setItem("pr.t",text)}catch(e){}
+  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+}
 const save=()=>{try{localStorage.setItem("pr.s",JSON.stringify(S));localStorage.setItem("pr.t",$("t").value)}catch(e){}};
 
 const words=s=>(s.replace(/\/\//g," ").match(/\S+/g)||[]).length;
